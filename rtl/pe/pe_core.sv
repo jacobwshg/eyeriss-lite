@@ -47,7 +47,7 @@ module pe_core
 	logic wnd_begin_1_r;
 	logic wnd_end_1_r;
 
-	/* Stage 2: Run multiply and clock psum reload addr in spad as needed */
+	/* Stage 2: Run multiply and register psum reload addr in spad as needed */
 	logic valid_2_r;
 	logic [ DWIDTH*2-1:0 ] prod_1_r;
 	// psum col ID will also clock into psum spad if non-initial row window begin
@@ -56,7 +56,7 @@ module pe_core
 	logic wnd_begin_2_r;
 	logic wnd_end_2_r;
 
-	/* Stage 3: Run multiply and register reloaded psum */
+	/* Stage 3: Run multiply and register reloaded psum as needed */
 	logic valid_3_r;
 	logic [ DWIDTH*2-1:0 ] prod_2_r;
 	logic [ DWIDTH-1:0 ] psum_spad_dout_r;
@@ -78,7 +78,7 @@ module pe_core
 	assign o_valid = valid_4_r;
 	assign o_psum = psum_r;
 	assign o_psum_spad_wr_addr = psum_col_id_4_r;
-	assign o_psum_spad_wr_en = wnd_end_4_r;
+	assign o_psum_spad_wr_en = wnd_end_4_r && valid_4_r;
 
 	// If non-initial row window begin, need to reload psum as of previous
 	// row 
