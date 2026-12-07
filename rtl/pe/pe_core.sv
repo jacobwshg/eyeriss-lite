@@ -12,18 +12,22 @@ module pe_core
 	input  logic rst,
 
 	input  logic i_valid,
-	input  logic [ DWIDTH-1:0 ] i_feat,
+	input  logic [ DWIDTH-1:0 ] i_iact,
 	input  logic [ DWIDTH-1:0 ] i_weight,
 	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] i_psum_col_id,
 	/* Asserted when the product is the very initial one 
-	 * to accumulate into the relevant psum */
+	 * to accumulate into a given psum element. 
+	 * Asserted only in the initial iact-weight row primitive 
+	 * encountered by this PE, on the left edge of every psum window 
+	 */
 	input  logic i_psum_acc_begin,
-	/* Asserted when the product is the initial one in the 
- 	 * psum window for the current ifmap/filter row */
+	/* Asserted when the iact-weight pair is on the left edge 
+	 * of the current psum convolution window 
+ 	 */
 	input  logic i_wnd_begin,
-	/* Asserted when the product is the final one in the 
-	 * psum window for the current row, requiring the psum 
-	 * to be written back to spad */ 
+	/* Asserted when the iact-weight pair is on the right edge 
+ 	 * of the current psum convolution window 
+ 	 */
 	input  logic i_wnd_end,
 
 	// from psum spad
@@ -40,7 +44,7 @@ module pe_core
 
 	/* Stage 1: Register operands ( read from ifmap and filter spad ) */
 	logic valid_1_r;
-	logic [ DWIDTH-1:0 ] feat_r;
+	logic [ DWIDTH-1:0 ] iact_r;
 	logic [ DWIDTH-1:0 ] weight_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] psum_col_id_1_r;
 	logic psum_acc_begin_1_r;
@@ -101,13 +105,13 @@ module pe_core
 
 	always_ff @ ( posedge clk )
 	begin: proc_operands
-		feat_r   <= i_feat;
+		iact_r   <= i_iact;
 		weight_r <= i_weight;
 	end: proc_operands
 
 	always_ff @ ( posedge clk )
 	begin: proc_mul
-		prod_1_r <= feat_r * weight_r;
+		prod_1_r <= iact_r * weight_r;
 		prod_2_r <= prod_1_r; // retime
 	end: proc_mul
 
