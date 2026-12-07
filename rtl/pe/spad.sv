@@ -32,7 +32,13 @@ module spad
 
 	mode_t mode_r, mode_next;
 
-	/* Synchronized with rd addr clocked into underlying ram */
+	/* 
+	 * Synchronized with rd addr clocked into underlying ram.
+	 * when rd_valid_next is high, mem_rd_en is also high, 
+	 * and i_rd_addr_safe is clocked into both rd_addr_safe_r
+	 * and mem's rd_addr_r.
+	 *
+	 */
 	logic [ ADDR_WIDTH:0 ] rd_addr_safe_r;
 
 	logic wr_ready;
@@ -98,10 +104,16 @@ module spad
 	begin
 		wr_ready = 1'b0;
 		rd_valid_next = 1'b0;
+
 		case ( mode_r )
 
 		READ_BEFORE_WRITE:
 		begin
+			// Ensure actual read does not wrap
+			if ( i_rd_addr_safe[ ADDR_WIDTH ] === 1'b0 )
+			begin
+				rd_valid_next = 1'b1;
+			end	
 			if ( rd_addr_safe_r > i_wr_addr_safe )
 			begin
 				wr_ready = 1'b1;
@@ -110,7 +122,8 @@ module spad
 
 		WRITE_BEFORE_READ:
 		begin
-			if ( !i_wr_addr_safe[ ADDR_WIDTH ] )
+			// Ensure actual write does not wrap
+			if ( i_wr_addr_safe[ ADDR_WIDTH ] === 1'b0 )
 			begin
 				wr_ready = 1'b1;
 			end
