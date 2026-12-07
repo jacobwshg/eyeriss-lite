@@ -7,13 +7,13 @@ module ram
 )(
 	input  logic clk,
 
-	input  logic wr_en,
-	input  logic [ ADDR_WIDTH-1:0 ] wr_addr,
-	input  logic [ DWIDTH-1:0 ] wr_data,
+	input  logic i_wr_en,
+	input  logic [ ADDR_WIDTH-1:0 ] i_wr_addr,
+	input  logic [ DWIDTH-1:0 ]     i_wr_data,
 
-	input  logic rd_en,
-	input  logic [ ADDR_WIDTH-1:0 ] rd_addr,
-	output logic [ DWIDTH-1:0 ] rd_data
+	input  logic i_rd_en,
+	input  logic [ ADDR_WIDTH-1:0 ] i_rd_addr,
+	output logic [ DWIDTH-1:0 ]     o_rd_data
 );
 
 	logic [ DWIDTH-1:0 ] mem [ 0:SIZE-1 ];
@@ -24,16 +24,16 @@ module ram
 	begin
 		if ( wr_en )
 		begin
-			mem[ wr_addr ] <= wr_data;
+			mem[ i_wr_addr ] <= i_wr_data;
 		end
 
 		if ( rd_en )
 		begin
-			rd_addr_r <= rd_addr;
+			rd_addr_r <= i_rd_addr;
 		end
 	end
 
-	assign rd_data = mem[ rd_addr_r ];
+	assign o_rd_data = mem[ rd_addr_r ];
 
 endmodule: ram
 
