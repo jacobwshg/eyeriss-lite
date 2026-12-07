@@ -12,9 +12,9 @@ module pe_core
 	input  logic rst,
 
 	input  logic i_valid,
+	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] i_psum_col_id,
 	input  logic [ DWIDTH-1:0 ] i_iact,
 	input  logic [ DWIDTH-1:0 ] i_weight,
-	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] i_psum_col_id,
 	/* Asserted when the product is the very initial one 
 	 * to accumulate into a given psum element. 
 	 * Asserted only in the initial iact-weight row primitive 
@@ -31,15 +31,15 @@ module pe_core
 	input  logic i_wnd_end,
 
 	// from psum spad
-	input  logic i_psum_spad_dout,
+	input  logic [ DWIDTH-1:0 ] i_psum,
 	// to psum spad
-	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_spad_rd_addr,
+	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_rd_addr,
 	output logic o_psum_rd_en,
 
 	output logic o_valid,
 	output logic [ DWIDTH-1:0 ] o_psum,
-	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_spad_wr_addr,
-	output logic o_psum_spad_wr_en
+	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_wr_addr,
+	output logic o_psum_wr_en
 );
 
 	/* Stage 1: Register operands ( read from ifmap and filter spad ) */
