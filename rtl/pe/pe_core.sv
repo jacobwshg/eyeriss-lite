@@ -11,6 +11,7 @@ module pe_core
 	input  logic clk,
 	input  logic rst,
 
+	/* From/to PE ctrl */
 	input  logic i_valid,
 	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] i_psum_col_id,
 	input  logic [ DWIDTH-1:0 ] i_iact,
@@ -29,14 +30,15 @@ module pe_core
  	 * of the current psum convolution window 
  	 */
 	input  logic i_wnd_end,
+	input  logic i_row_end,
+	output logic o_row_done,
 
-	// from psum spad
-	input  logic [ DWIDTH-1:0 ] i_psum,
-	// to psum spad
+	// Rd req to psum spad
 	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_rd_addr,
 	output logic o_psum_rd_en,
-
-	output logic o_valid,
+	// Rd resp from psum spad
+	input  logic [ DWIDTH-1:0 ] i_psum,
+	// Wr to psum spad
 	output logic [ DWIDTH-1:0 ] o_psum,
 	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_wr_addr,
 	output logic o_psum_wr_en
@@ -50,6 +52,7 @@ module pe_core
 	logic psum_acc_begin_1_r;
 	logic wnd_begin_1_r;
 	logic wnd_end_1_r;
+	logic row_end_1_r;
 
 	/* Stage 2: Run multiply and register psum reload addr in spad as needed */
 	logic valid_2_r;
@@ -59,35 +62,38 @@ module pe_core
 	logic psum_acc_begin_2_r;
 	logic wnd_begin_2_r;
 	logic wnd_end_2_r;
+	logic row_end_2_r;
 
 	/* Stage 3: Run multiply and register reloaded psum as needed */
 	logic valid_3_r;
 	logic [ DWIDTH*2-1:0 ] prod_2_r;
-	logic [ DWIDTH-1:0 ] psum_spad_dout_r;
+	logic [ DWIDTH-1:0 ] psum_rd_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] psum_col_id_3_r;
 	logic psum_acc_begin_3_r;
 	logic wnd_begin_3_r;
 	logic wnd_end_3_r;
+	logic row_end_3_r;
 
 	/* Stage 4: Accumulate product into psum */
 	// Updated psum
 	logic [ DWIDTH*2-1:0 ] prod_sh;
 	logic [ DWIDTH-1:0 ] psum_new;
 	logic valid_4_r;
-	logic [ DWIDTH-1:0 ] psum_r;
+	logic [ DWIDTH-1:0 ] psum_new_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] psum_col_id_4_r;
 	logic wnd_end_4_r;
+	logic row_end_4_r;
 
-	// Outputs
-	assign o_valid = valid_4_r;
-	assign o_psum = psum_r;
-	assign o_psum_spad_wr_addr = psum_col_id_4_r;
-	assign o_psum_spad_wr_en = wnd_end_4_r && valid_4_r;
+	/* Outputs */
+	assign o_row_done = row_end_4_r;
+	assign o_psum = psum_new_r;
+	assign o_psum_wr_addr = psum_col_id_4_r;
+	assign o_psum_wr_en = valid_4_r && rwnd_end_4_r;
 
 	// If non-initial row window begin, need to reload psum as of previous
 	// row 
-	assign o_psum_spad_rd_addr = psum_col_id_1_r;
-	assign o_psum_spad_rd_en = ( wnd_begin_1_r && !psum_acc_begin_1_r );
+	assign o_psum_rd_addr = psum_col_id_1_r;
+	assign o_psum_rd_en = ( wnd_begin_1_r && !psum_acc_begin_1_r );
 
 	always_ff @ ( posedge clk )
 	begin: proc_valid_pipe
@@ -130,12 +136,15 @@ module pe_core
 		{ wnd_end_1_r, wnd_end_2_r, wnd_end_3_r, wnd_end_4_r } <=
 		{ i_wnd_end,   wnd_end_1_r, wnd_end_2_r, wnd_end_3_r };
 
+		{ row_end_1_r, row_end_2_r, row_end_3_r, row_end_4_r } <=
+		{ i_row_end,   row_end_1_r, row_end_2_r, row_end_3_r };
+
 	end: proc_sideband
 
 	always_comb
 	begin: proc_psum_comb
 		// Normal case ( window middle or end ): feedback
-		psum_new = psum_r;
+		psum_new = psum_new_r;
 		if ( psum_acc_begin_3_r )
 		begin
 			// Accumulation begin: reset
@@ -143,8 +152,8 @@ module pe_core
 		end
 		else if ( wnd_begin_3_r )
 		begin
-			// Resume from prev row: use reloaded value
-			psum_new = psum_spad_dout_r;
+			// Resume from prev row: use reloaded value from spad
+			psum_new = psum_rd_r;
 		end
 
 		prod_sh = prod_2_r >> PROD_SHAMT;
@@ -156,9 +165,9 @@ module pe_core
 	begin: proc_psum_reg
 		if ( wnd_begin_2_r && !psum_acc_begin_2_r )
 		begin
-			psum_spad_dout_r <= i_psum_spad_dout;
+			psum_rd_r <= i_psum;
 		end
-		psum_r <= psum_new;
+		psum_new_r <= psum_new;
 	end: proc_psum_reg
 
 endmodule: pe_core
