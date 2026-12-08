@@ -85,10 +85,10 @@ module pe_core
 	logic row_end_4_r;
 
 	/* Outputs */
-	assign o_row_done = row_end_4_r;
+	assign o_row_done = valid_4_r && row_end_4_r;
 	assign o_psum = psum_new_r;
 	assign o_psum_wr_addr = psum_col_id_4_r;
-	assign o_psum_wr_en = valid_4_r && rwnd_end_4_r;
+	assign o_psum_wr_en = valid_4_r && wnd_end_4_r;
 
 	// If non-initial row window begin, need to reload psum as of previous
 	// row 
