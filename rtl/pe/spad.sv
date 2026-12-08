@@ -58,7 +58,7 @@ module spad
 	) mem (
 		.clk( clk ),
 		.i_wr_en( mem_wr_en ), .i_wr_addr( mem_wr_addr ), .i_wr_data( mem_wr_data ),
-		.i_rd_en( mem_rd_en ), .i_rd_addr( mem_rd_addr ), .i_rd_data( mem_rd_data )
+		.i_rd_en( mem_rd_en ), .i_rd_addr( mem_rd_addr ), .o_rd_data( mem_rd_data )
 	);
 
 	assign mem_wr_en   = i_wr_valid && wr_ready;
@@ -80,6 +80,10 @@ module spad
 		begin
 			rd_valid_r <= 1'b0;
 		end
+		else
+		begin
+			rd_valid_r <= rd_valid_next;
+		end
 	end: proc_reset
 
 	always_ff @ ( posedge clk )
@@ -96,7 +100,6 @@ module spad
 		begin
 			rd_addr_safe_r <= i_rd_addr_safe;
 		end
-		rd_valid_r <= rd_valid_next;
 
 	end
 

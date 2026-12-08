@@ -22,12 +22,12 @@ module ram
 
 	always_ff @ ( posedge clk )
 	begin
-		if ( wr_en )
+		if ( i_wr_en )
 		begin
 			mem[ i_wr_addr ] <= i_wr_data;
 		end
 
-		if ( rd_en )
+		if ( i_rd_en )
 		begin
 			rd_addr_r <= i_rd_addr;
 		end
