@@ -1,10 +1,14 @@
 
 module pe_ctrl
 #(
+	parameter logic [ 7:0 ] PE_ROW_ID = 3,
+	parameter logic [ 7:0 ] PE_NUM_COLS = 4,
+	parameter logic [ 7:0 ] PE_COL_ID = 3,
+
 	parameter int DWIDTH = 16,
 
-	parameter int WEIGHT_ROW_ID_WIDTH = 4,
-	parameter int WEIGHT_COL_ID_WIDTH = 4,
+	parameter int WEIGHT_ROW_ID_WIDTH = 3,
+	parameter int WEIGHT_COL_ID_WIDTH = 3,
 	parameter int WEIGHT_PKT_WIDTH = WEIGHT_ROW_ID_WIDTH + WEIGHT_COL_ID_WIDTH + DWIDTH,
 
 	parameter int IACT_ROW_ID_WIDTH = 5,
@@ -30,174 +34,483 @@ module pe_ctrl
 	/* Configured at init */
 	output logic o_cfg_ready,
 	input  logic i_cfg_valid,
-	input  logic [ IACT_ROW_ID_WIDTH-1:0 ]   i_cfg_min_ifmap_row_id,
+	input  logic [ IACT_COL_ID_WIDTH-1:0 ]   i_cfg_max_ifmap_col_id,
+	input  logic [ WEIGHT_COL_ID_WIDTH-1:0 ] i_cfg_max_filter_col_id,
+	input  logic [ PSUM_COL_ID_WIDTH-1:0 ]   i_cfg_max_ofmap_col_id,
+	// ID of base row in 2-D conv window
+	input  logic [ IACT_ROW_ID_WIDTH-1:0 ]   i_cfg_max_ifmap_initial_row_id,
 	input  logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] i_cfg_max_filter_row_id,
-	input  logic [ PSUM_ROW_ID_WIDTH-1:0 ]   i_cfg_max_ofmap_row_id,
-
-	/* To left PE; if is leftmost PE, to GLB */
-	output logic o_weight_ready,
-	/* From left PE; if is leftmost PE, from GLB */
-	input  logic [ WEIGHT_PKT_WIDTH-1:0 ] i_weight_pkt,
-	input  logic i_weight_valid,
 
 	/* To GLB bus */
 	output logic o_iact_ready,
 	/* From GLB bus, multicast */
-	input  logic [ IACT_PKT_WIDTH-1:0 ] i_iact_pkt,
 	input  logic i_iact_valid,
+	input  logic [ IACT_PKT_WIDTH-1:0 ] i_iact_pkt,
 
-	/* From GLB bus; asserted after all rows done */
-	input  logic i_finish_valid,
-	/* To GLB bus */
-	output logic i_finish_ready,
+	/* To left PE; if is leftmost PE, to GLB */
+	output logic o_weight_ready,
+	/* From left PE; if is leftmost PE, from GLB */
+	input  logic i_weight_valid,
+	input  logic [ WEIGHT_PKT_WIDTH-1:0 ] i_weight_pkt,
+
+	/* From right PE */
+	input  logic i_weight_ready,
+	/* To right PE */
+	output logic o_weight_valid,
+	output logic [ WEIGHT_PKT_WIDTH-1:0 ] o_weight_pkt,
 
 	/* From GLB bus */
 	input  logic i_psum_ready,
 	/* To GLB bus */
-	output logic [ PSUM_WIDTH-1:0 ] o_psum_pkt,
 	output logic o_psum_valid,
+	output logic [ PSUM_PKT_WIDTH-1:0 ] o_psum_pkt,
+
+	/* From GLB bus; asserted after all rows done */
+	//input  logic i_finish_valid,
+	/* To GLB bus */
+	//output logic i_finish_ready,
 
 	/* To/from weight spad */
 	// Write
 	input  logic i_spad_weight_wr_ready,
 	output logic o_spad_weight_wr_valid,
-	output logic [ WEIGHT_COL_ID_WIDTH:0 ] o_spad_weight_wr_addr_safe,
+	output logic [ WEIGHT_COL_ID_WIDTH:0 ] o_safe_spad_weight_wr_addr,
 	output logic [ DWIDTH-1:0 ] o_spad_weight,
 	// Read req
-	output logic [ WEIGHT_COL_ID_WIDTH:0 ] o_spad_weight_rd_addr_safe,
+	output logic [ WEIGHT_COL_ID_WIDTH:0 ] o_safe_spad_weight_rd_addr,
 	// Read resp
 	input  logic i_spad_weight_rd_valid,
 	input  logic [ WEIGHT_COL_ID_WIDTH-1:0 ] i_spad_weight_col_id,
 	input  logic [ DWIDTH-1:0 ] i_spad_weight,
 
-	/* To/from iact spad */
+	/* To/from iact spad ( bare ram ) */
+	// Write
+	output logic o_spad_iact_wr_en,
+	output logic [ IACT_COL_ID_WIDTH-1:0 ] o_spad_iact_wr_addr,
+	output logic [ DWIDTH-1:0 ] o_spad_iact,
+	// Read
+	output logic o_spad_iact_rd_en,
+	output logic [ WEIGHT_COL_ID_WIDTH-1:0 ] o_spad_iact_rd_addr,
+	input  logic [ DWIDTH-1:0 ] i_spad_iact,
+	/*
 	// Write
 	input  logic i_spad_iact_wr_ready,
 	output logic o_spad_iact_wr_valid,
-	output logic [ IACT_COL_ID_WIDTH:0 ] o_spad_iact_wr_addr_safe,
+	output logic [ IACT_COL_ID_WIDTH:0 ] o_safe_spad_iact_wr_addr,
 	output logic [ DWIDTH-1:0 ] o_spad_iact,
 	// Read req
-	output logic [ WEIGHT_COL_ID_WIDTH:0 ] o_spad_iact_rd_addr_safe,
+	output logic [ WEIGHT_COL_ID_WIDTH:0 ] o_safe_spad_iact_rd_addr,
 	// Read resp
 	input  logic i_spad_iact_rd_valid,
 	input  logic [ WEIGHT_COL_ID_WIDTH-1:0 ] i_spad_iact_col_id,
 	input  logic [ DWIDTH-1:0 ] i_spad_iact,
+	*/
+
+	/* To/from psum spad ( bare ram ) */
+	// Only read; core internally writes
+	output logic o_spad_psum_rd_en,
+	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_spad_psum_rd_addr,
+	input  logic [ DWIDTH-1:0 ] i_psum_iact,
 
 	/* To/from core */
+	output logic o_core_rst,
+	output logic o_core_en,
 	output logic o_core_valid,
 	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] o_core_psum_col_id,
 	output logic [ DWIDTH-1:0 ] o_core_weight,
 	output logic [ DWIDTH-1:0 ] o_core_iact,
-	output logic o_core_psum_acc_begin,
+	output logic o_core_is_initial_row,
 	output logic o_core_wnd_begin,
-	output logic o_core_wnd_end
+	output logic o_core_wnd_end,
+	output logic o_core_row_end,
+	input  logic i_core_row_done
 
 );
 
-	typedef enum logic [ 4:0 ]
+	typedef enum logic [ 5:0 ]
 	{
-		S_INIT, S_FINISH_CFG, S_RUN_ROW, S_FLUSH
+		S_INIT, S_FILL, S_COMPUTE_ROW, S_FLUSH
 	} fsm_state_t;
+
+	struct packed
+	{
+		logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] row_id;
+		logic [ WEIGHT_COL_ID_WIDTH-1:0 ] col_id;
+		logic [ DWIDTH-1:0 ] weight;
+	} weight_pkt;
+
+	struct packed
+	{
+		logic [ IACT_ROW_ID_WIDTH-1:0 ] row_id;
+		logic [ IACT_COL_ID_WIDTH-1:0 ] col_id;
+		logic [ DWIDTH-1:0 ] weight;
+	} iact_pkt;
+
+	struct packed
+	{
+		logic [ PSUM_ROW_ID_WIDTH-1:0 ] row_id;
+		logic [ PSUM_COL_ID_WIDTH-1:0 ] col_id;
+		logic [ DWIDTH-1:0 ] psum;
+	} psum_pkt;
 
 	fsm_state_t fsm_state_r, fsm_state_next;
 
 	logic cfg_ready;
-	logic [ IACT_ROW_ID_WIDTH-1:0 ]   iact_row_id_base_r;
-	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] max_weight_row_id_r;
-	logic [ IACT_ROW_ID_WIDTH-1:0 ]   max_iact_row_id_r;
-	logic [ PSUM_ROW_ID_WIDTH-1:0 ]   max_psum_row_id_r;
+	logic [ IACT_COL_ID_WIDTH-1:0 ]   cfg_max_ifmap_col_id_r;
+	logic [ WEIGHT_COL_ID_WIDTH-1:0 ] cfg_max_filter_col_id_r;
+	logic [ PSUM_COL_ID_WIDTH-1:0 ]   cfg_max_ofmap_col_id_r;
+	logic [ IACT_ROW_ID_WIDTH-1:0 ]   cfg_max_ifmap_initial_row_id_r;
+	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] cfg_max_filter_row_id_r;
 
-	// Include overflow bit
-	logic [ WEIGHT_ROW_ID_WIDTH:0 ] spad_weight_rd_addr_r;
-	logic [ WEIGHT_ROW_ID_WIDTH:0 ] spad_weight_rd_addr_next;
+	logic             rx_iact_ready;
+	logic             rx_iact_valid;
+	struct iact_pkt   rx_iact_pkt;
 
-	logic [ IACT_ROW_ID_WIDTH:0 ]   spad_iact_rd_wnd_base_r;
-	logic [ IACT_ROW_ID_WIDTH:0 ]   spad_iact_rd_wnd_base_next;
-	logic [ IACT_ROW_ID_WIDTH:0 ]   spad_iact_rd_addr_next;
-	logic [ IACT_ROW_ID_WIDTH:0 ]   spad_iact_rd_addr_r;
-	logic wnd_begin;
+	logic             rx_weight_ready;
+	logic             rx_weight_valid;
+	struct weight_pkt rx_weight_pkt;
 
-	logic [ PSUM_ROW_ID_WIDTH:0 ]   spad_psum_rd_addr_r;
-	logic [ PSUM_ROW_ID_WIDTH:0 ]   spad_psum_rd_addr_next;
+	logic             tx_weight_ready;
+	logic             tx_weight_valid;
+	struct weight_pkt tx_weight_pkt;
 
+	logic             tx_psum_ready;
+	logic             tx_psum_valid;
+	struct psum_pkt   tx_psum_pkt;
+
+	/* Row counters */
+	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_r;
+	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_next;
+	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r;
+	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_next;
+
+	logic is_initial_row;
+	logic is_final_row;
+
+	/* Col counters */
+	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_spad_weight_wr_addr_tmp;
+	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_spad_weight_wr_addr_r;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_wr_addr_tmp;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_wr_addr_r;
+
+	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_spad_weight_rd_addr_r;
+	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_spad_weight_rd_addr_next;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_rd_wnd_base_r;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_rd_wnd_base_next;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_rd_addr_next;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_rd_addr_r;
+
+	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_spad_psum_rd_addr_r;
+	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_spad_psum_rd_addr_next;
+
+	/* Output aliases */
+	// Wr weight
+	logic spad_weight_wr_valid;
+	logic [ DWIDTH-1:0 ] spad_wr_weight;
+	// Rd weight: only addr, already in counters above
+	// Wr iact
+	logic spad_iact_wr_en;
+	logic [ DWIDTH-1:0 ] spad_wr_iact;
+	// Rd iact
+	logic spad_iact_rd_en;
+	// Rd psum
+	logic spad_psum_rd_en;
+
+	logic core_rst;
 	logic core_valid;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] core_psum_col_id;
 	logic [ DWIDTH-1:0 ] core_weight;
 	logic [ DWIDTH-1:0 ] core_iact;
-	logic core_psum_acc_begin;
 	logic core_wnd_begin;
 	logic core_wnd_end;
+	logic core_row_end;
+	//logic core_row_done_r;
+
+	/* Read delays */
+	//logic spad_iact_rd_valid_next;
+	logic spad_iact_rd_valid_r;
+	//logic spad_psum_rd_valid_next;
+	logic spad_psum_rd_valid_r;
+
+	/* Composite condition */
+	logic spad_weight_rd_valid;
 
 	assign cfg_ready = ( fsm_state_r == S_INIT );
 	assign o_cfg_ready = cfg_ready;
 
+	//assign is_initial_row = ( safe_ifmap_row_id_r[ IACT_ROW_ID_WIDTH-1:0 ] === PE_ID );
+	assign is_initial_row = (
+		safe_filter_row_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === 'h0
+	);
+	assign is_final_row = (
+		safe_filter_row_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
+	);
+
+	assign o_iact_ready  = rx_iact_ready;
+	assign rx_iact_pkt   = i_iact_pkt;
+
+	assign o_weight_ready  = rx_weight_ready;
+	assign rx_weight_valid = i_weight_valid;
+	assign rx_weight_pkt   = i_weight_pkt;
+
+	assign tx_weight_ready = i_weight_ready;
+	assign o_weight_valid  = tx_weight_valid;
+	assign o_weight_pkt    = tx_weight_pkt;
+
+	assign tx_psum_ready = i_psum_ready;
+	assign o_psum_valid  = tx_psum_valid;
+	assign o_psum_pkt    = tx_psum_pkt;
+
+	// Wr weight
+	assign o_spad_weight_wr_valid     = spad_weight_wr_valid;
+	assign o_safe_spad_weight_wr_addr = safe_spad_weight_wr_addr_tmp;
+	assign o_spad_weight              = spad_wr_weight;
+	// Rd weight
+	assign o_safe_spad_weight_rd_addr = safe_spad_weight_rd_addr_next;
+	// Wr iact
+	assign o_spad_iact_wr_en   = spad_iact_wr_en;
+	assign o_spad_iact_wr_addr = safe_spad_iact_wr_addr_tmp[ IACT_COL_ID_WIDTH-1:0 ];
+	assign o_spad_iact         = spad_wr_iact;
+	// Rd iact
+	assign o_spad_iact_rd_en   = ( fsm_state_r === S_COMPUTE_ROW );
+	assign o_spad_iact_rd_addr = safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ];
+	// Rd psum
+	assign o_spad_psum_rd_en   = ( fsm_state_r === S_FLUSH );
+	assign o_spad_psum_rd_addr = safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ];
+
+	assign o_core_rst   = core_rst;
+	assign o_core_en    = ( fsm_state_r === S_COMPUTE_ROW );
 	assign o_core_valid = core_valid;
 	assign o_core_psum_col_id = core_psum_col_id;
 	assign o_core_weight = core_weight;
 	assign o_core_iact   = core_iact;
-	assign o_core_psum_acc_begin = core_psum_acc_begin;
+	assign o_core_is_initial_row = is_initial_row;
 	assign o_core_wnd_begin = core_wnd_begin;
 	assign o_core_wnd_end   = core_wnd_end;
+	assign o_core_row_end   = core_row_end;
+
+	always_ff @ ( posedge clk )
+	begin: proc_cfg_reg
+		if ( ( fsm_state_r === S_INIT ) && i_cfg_valid )
+		begin
+			cfg_max_ifmap_col_id_r  <= i_cfg_max_ifmap_col_id;
+			cfg_max_filter_col_id_r <= i_cfg_max_filter_col_id;
+			cfg_max_ofmap_col_id_r  <= i_cfg_max_ofmap_col_id;
+
+			cfg_max_ifmap_initial_row_id_r <= i_cfg_max_ifmap_initial_row_id;
+			cfg_max_filter_row_id_r        <= i_cfg_max_filter_row_id;
+		end
+	end: proc_cfg_reg
+
+	always_ff @ ( posedge clk )
+	begin: proc_counter_reg
+
+		spad_iact_rd_valid_r <= spad_iact_rd_en;
+		spad_psum_rd_valid_r <= spad_psum_rd_en;
+
+		case ( fsm_state_next )
+		begin
+			S_FILL:
+			begin
+				safe_spad_weight_wr_addr_r <= safe_spad_weight_wr_addr_tmp;
+				safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next;
+				safe_spad_iact_wr_addr_r   <= safe_spad_iact_wr_addr_tmp;
+				safe_spad_iact_rd_addr_r   <= safe_spad_iact_rd_addr_next;
+			end
+			S_COMPUTE_ROW:
+			begin
+				safe_spad_weight_rd_addr_r   <= safe_spad_weight_rd_addr_next;
+				safe_spad_iact_rd_wnd_base_r <= safe_spad_iact_rd_wnd_base_next;
+				safe_spad_iact_rd_addr_r     <= safe_spad_iact_rd_addr_next;
+		
+			end
+			S_FLUSH:
+			begin
+			end
+			default:
+			begin
+			end
+		end
+
+	end: proc_counter_reg
 
 	always_comb
-	begin
+	begin: proc_fill_compute_flush_comb
+
+		rx_iact_ready = 1'b0;
+		rx_weight_ready = 1'b0;
+		tx_weight_valid = 1'b0;
+		tx_weight_pkt   = 'h0;
+		tx_psum_valid = 1'b0;
+		tx_psum_pkt   = 'h0;
+
+		spad_weight_set_read_before_write = 1'b0;
+
+		// Wr weight spad
+		spad_weight_wr_valid = 1'b0;
+		safe_spad_weight_wr_addr_tmp = safe_spad_weight_wr_addr_r;
+		spad_wr_weight = 'h0;
+		// Rd weight spad
+		safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r;
+
+		// Wr iact spad
+		safe_spad_iact_wr_addr_tmp = safe_spad_iact_wr_addr_r;
+		spad_iact_wr_en = 1'b0;
+		spad_wr_iact = 'h0;
+		// Rd iact spad
+		safe_spad_iact_rd_wnd_base_next = safe_spad_iact_rd_wnd_base_r;
+		safe_spad_iact_rd_addr_next     = safe_spad_iact_rd_addr_r;
+		spad_iact_rd_en = 1'b0;
+
+		// Rd psum spad
+		safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_r;
+		spad_psum_rd_en = 1'b0;
+
+		// Valid and addr match
+		spad_weight_rd_valid = ( 
+			i_spad_weight_rd_valid && 
+			( i_spad_weight_col_id === safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] )
+		);
+
 		core_valid = 1'b0;
-		core_psum_col_id = spad_iact_rd_wnd_base_r[ PSUM_COL_ID_WIDTH-1:0 ];
+		// 1-D conv window base iact ID = psum ID
+		core_psum_col_id = safe_spad_iact_rd_wnd_base_r[ PSUM_COL_ID_WIDTH-1:0 ];
 		// TODO improve routing if necessary
 		core_weight = i_spad_weight;
 		core_iact   = i_spad_iact;
-		core_wnd_begin = ( spad_weight_rd_addr_r === 'h0 );
-		// TODO flesh out
-		core_psum_acc_begin = core_wnd_begin && ( iact_row_id_r === iact_row_id_base_r );
+		core_wnd_begin = ( safe_spad_weight_rd_addr_r === 'h0 );
 		core_wnd_end = (
-			spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] === max_weight_col_id_r 
+			safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] ===
+			cfg_max_filter_col_id_r
+		);
+		core_row_end = (
+			safe_spad_iact_rd_addr_r[ IACT_COL_ID_WIDTH-1:0 ] ===
+			cfg_max_ifmap_col_id_r
 		);
 
-		spad_weight_rd_addr_next = spad_weight_rd_addr_r;
-		spad_iact_rd_wnd_base_next = spad_iact_rd_wnd_base_r;
-		spad_iact_rd_addr_next = spad_iact_rd_addr_r;
-
-		spad_psum_rd_addr_next = spad_psum_rd_addr_r;
-
 		case ( fsm_state_r )
-		S_RUN_ROW:
+
+		S_FILL:	
 		begin
-			if (
-				i_spad_weight_valid && i_spad_iact_valid &&
-				( i_spad_weight_col_id === spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] ) &&
-				( i_spad_iact_col_id   === spad_iact_rd_addr_r[ IACT_COL_ID_WIDTH-1:0 ] )
-			)
+			/* Fill iact spad */
+			if ( rx_iact_valid )
+			begin
+				safe_spad_iact_wr_addr_tmp = rx_iact_pkt.col_id;
+				spad_iact_wr_en = 1'b1;
+				spad_wr_iact = rx_iact_pkt.iact;
+			end
+
+			spad_weight_set_read_before_write = 1'b1;
+			/* Read weight from spad and send right */
+			if ( is_initial_row )
+			begin
+				// Seek weight read addr past row end, enabling write
+				// TODO remember to set spad mode
+				safe_spad_weight_rd_addr_next = ( 1'h1 << WEIGHT_COL_ID_WIDTH );
+				// No packet to send right
+			end
+			else
+			begin
+				/* Not initial row, has weights to send right; see below */
+			end
+			/* Write weight from left into spad */
+			// Only expose ready to left if weight spad is ready
+			rx_weight_ready = i_spad_weight_wr_ready;
+			if ( rx_weight_ready && rx_weight_valid )
+			begin
+				spad_weight_wr_valid = 1'b1;
+				safe_spad_weight_wr_addr_tmp = rx_weight_pkt.col_id;
+				spad_wr_weight = rx_weight_pkt.weight;
+			end
+
+		end
+
+		S_COMPUTE_ROW:
+		begin
+			spad_weight_set_read_before_write = 1'b0;
+			// Seek weight write addr past row end, enabling read
+			safe_spad_weight_wr_addr_tmp = 1'h1 << WEIGHT_COL_ID_WIDTH ;
+
+			spad_iact_rd_en = 1'b1;
+
+			if ( spad_iact_rd_valid_r && spad_weight_rd_valid )
 			/*
-			 * Both spad responses valid, and match prev cycle request addrs
+			 *  spad responses valid, and match prev cycle request addrs
 			*/
 			begin
 				core_valid = 1'b1;
 
-				if ( spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1 ] === max_weight_col_id )
+				if ( safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1 ] === max_weight_col_id )
 				begin
 					// Reset for next window
-					spad_weight_rd_addr_next = 'h0;
-					spad_iact_rd_wnd_base_next += 1'h1;
-					spad_iact_rd_addr_next = spad_iact_rd_wnd_base_next;
+					safe_spad_weight_rd_addr_next = 'h0;
+					safe_spad_iact_rd_wnd_base_next += 1'h1;
+					safe_spad_iact_rd_addr_next = safe_spad_iact_rd_wnd_base_next;
 				end
 				else
 				begin
-					spad_weight_rd_addr_next = spad_weight_rd_addr_r + 1'h1;
-					spad_iact_rd_addr_next = spad_iact_rd_addr_r + 1'h1;
+					safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r + 1'h1;
+					safe_spad_iact_rd_addr_next = safe_spad_iact_rd_addr_r + 1'h1;
 				end
 			end
 		end
 
 		S_FLUSH:
 		begin
-			if ( o_psum_valid && i_psum_ready )
+			/* Send psums out and weights right; no weights to recv */
+			spad_weight_set_read_before_write = 1'b1;
+			// Seek weight wr addr past row end, enabling read
+			safe_spad_weight_wr_addr_tmp = ( 1'h1 << WEIGHT_COL_ID_WIDTH );
+		
+			spad_psum_rd_en = 1'b1;
+
+			/* Send psum out */
+			if ( spad_psum_rd_valid_r )
 			begin
-				
+				tx_psum_pkt.row_id, tx_psum_pkt.col_id, tx_psum_pkt.psum = 
+				{
+					safe_ofmap_row_id_r[ PSUM_ROW_ID_WIDTH-1:0 ],
+					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ],
+					spad_rd_psum;
+				};
+				tx_psum_valid = 1'b1;
+
+				if ( tx_psum_ready && tx_psum_valid )
+				begin
+					safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_next + 1'h1;		
+				end
 			end
+
+			/* Send weight right; see below */
+		end
+
+		default:
+		begin
 		end
 
 		endcase
-	end
+
+		if (
+			( ( fsm_state_r===S_FLUSH ) || ( fsm_state_r===S_FILL && !is_initial_row ) )
+			&& spad_weight_rd_valid
+		)
+		begin
+			// Assemble right-bound packet 
+			{ tx_weight_pkt.row_id, tx_weight_pkt.col_id, tx_weight_pkt.weight } = 
+			{
+				safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ],
+				safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ],
+				i_spad_weight
+			};
+			tx_weight_valid = 1'b1;
+
+			if ( tx_weight_valid && tx_weight_ready )
+			begin
+				safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r +  1'h1;
+			end
+		end
+
+	end: proc_fill_compute_flush_comb
 
 	always_ff @ ( posedge clk )
 	begin: proc_fsm_reg
@@ -212,51 +525,83 @@ module pe_ctrl
 	end: proc_fsm_reg
 
 	always_comb
-	begin: proc_fsm_comb
+	begin: proc_fsm_nextstate
+
 		fsm_state_next = fsm_state_r;
-		case ( fsm_state_r )
-			S_INIT:
-			begin
-				if ( i_cfg_valid );
-				begin
-					fsm_state_next = S_FINISH_CFG;
-				end
-			end
+		core_rst   = rst;
 
-			S_FINISH_CFG:
-			begin
-				fsm_state_next = S_RUN_ROW;
-			end
-			
-			default:
-			begin
-				fsm_state_next = S_RUN_ROW;
-			end
-		endcase
-	end
-
-	always_ff @ ( posedge clk )
-	begin: proc_cfg
 		case ( fsm_state_r )
 			S_INIT:
 			begin
 				if ( i_cfg_valid )
 				begin
-					max_weight_row_id_r <= i_max_weight_row_id;
-					max_psum_row_id_r <= i_max_psum_row_id;	
+					fsm_state_next = S_FILL;
+					safe_spad_weight_wr_addr_next = 'h0;
+					safe_spad_iact_wr_addr_next   = 'h0;
 				end
 			end
-			S_FINISH_CFG:
+
+			S_FILL:
 			begin
-				// Derive ifmap dim from filter and ofmap dims
-				max_iact_row_id_r <=
-					( IACT_ROW_ID_WIDTH )'( i_max_psum_row_id )
-					- ( IACT_ROW_ID_WIDTH )'( 1'h1 )
-					+ ( IACT_ROW_ID_WIDTH )'( i_max_weight_row_id );
+				// Allow comparison with safe carry bit
+				if (
+					( safe_spad_weight_wr_addr_r >= cfg_max_ifmap_col_id_r ) &&
+					( safe_spad_iact_wr_addr_r  >= cfg_max_filter_col_id_r ) 
+				)
+				begin
+					fsm_state_next = S_COMPUTE_ROW;
+					core_rst = 1'b1;
+					safe_spad_weight_rd_addr_next = 'h0;
+					safe_spad_iact_rd_wnd_base_next = 'h0;
+					safe_spad_iact_rd_addr_next = 'h0;
+
+					if ( !fill_initial_row_r )
+					begin
+						
+					end
+				end
+			end
+
+			S_COMPUTE_ROW:
+			begin
+				if ( core_row_done )
+				begin
+					if (
+						safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] ===
+						cfg_max_filter_row_id_r
+					)
+					begin
+						fsm_state_next = S_FLUSH;
+						safe_spad_psum_rd_addr_next = 'h0;
+					end
+					else
+					begin
+						fsm_state_next = S_FILL;
+						safe_spad_weight_wr_addr_next = 'h0;
+						safe_spad_iact_wr_addr_next   = 'h0;
+					end;
+				end
+			end
+
+			S_FLUSH:
+			begin
+				if (
+					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ] >
+					cfg_max_ofmap_col_id_r
+				)
+				begin
+					fsm_state_next = S_FILL;
+					safe_spad_weight_wr_addr_next = 'h0;
+					safe_spad_iact_wr_addr_next   = 'h0;
+				end
+			end
+
+			default:
+			begin
+				fsm_state_next = S_INIT;
 			end
 		endcase
-
-	end: proc_cfg
+	end: proc_fsm_nextstate
 
 endmodule: pe_ctrl
 

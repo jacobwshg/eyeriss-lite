@@ -9,19 +9,19 @@ module pe_core
 	parameter int PROD_SHAMT = 0
 )(
 	input  logic clk,
-	input  logic rst,
 
 	/* From/to PE ctrl */
+	input  logic rst,
+	input  logic en,
 	input  logic i_valid,
 	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] i_psum_col_id,
 	input  logic [ DWIDTH-1:0 ] i_iact,
 	input  logic [ DWIDTH-1:0 ] i_weight,
-	/* Asserted when the product is the very initial one 
-	 * to accumulate into a given psum element. 
+	/* 
 	 * Asserted only in the initial iact-weight row primitive 
 	 * encountered by this PE, on the left edge of every psum window 
 	 */
-	input  logic i_psum_acc_begin,
+	input  logic i_is_initial_row,
 	/* Asserted when the iact-weight pair is on the left edge 
 	 * of the current psum convolution window 
  	 */
@@ -39,9 +39,9 @@ module pe_core
 	// Rd resp from psum spad
 	input  logic [ DWIDTH-1:0 ] i_psum,
 	// Wr to psum spad
-	output logic [ DWIDTH-1:0 ] o_psum,
 	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_wr_addr,
 	output logic o_psum_wr_en
+	output logic [ DWIDTH-1:0 ] o_psum,
 );
 
 	/* Stage 1: Register operands ( read from ifmap and filter spad ) */
@@ -49,7 +49,7 @@ module pe_core
 	logic [ DWIDTH-1:0 ] iact_r;
 	logic [ DWIDTH-1:0 ] weight_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] psum_col_id_1_r;
-	logic psum_acc_begin_1_r;
+	logic is_initial_row_1_r;
 	logic wnd_begin_1_r;
 	logic wnd_end_1_r;
 	logic row_end_1_r;
@@ -59,7 +59,7 @@ module pe_core
 	logic [ DWIDTH*2-1:0 ] prod_1_r;
 	// psum col ID will also clock into psum spad if non-initial row window begin
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] psum_col_id_2_r;
-	logic psum_acc_begin_2_r;
+	logic is_initial_row_2_r;
 	logic wnd_begin_2_r;
 	logic wnd_end_2_r;
 	logic row_end_2_r;
@@ -69,7 +69,7 @@ module pe_core
 	logic [ DWIDTH*2-1:0 ] prod_2_r;
 	logic [ DWIDTH-1:0 ] psum_rd_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] psum_col_id_3_r;
-	logic psum_acc_begin_3_r;
+	logic is_initial_row_3_r;
 	logic wnd_begin_3_r;
 	logic wnd_end_3_r;
 	logic row_end_3_r;
@@ -93,7 +93,7 @@ module pe_core
 	// If non-initial row window begin, need to reload psum as of previous
 	// row 
 	assign o_psum_rd_addr = psum_col_id_1_r;
-	assign o_psum_rd_en = ( wnd_begin_1_r && !psum_acc_begin_1_r );
+	assign o_psum_rd_en = ( wnd_begin_1_r && !is_initial_row_1_r );
 
 	always_ff @ ( posedge clk )
 	begin: proc_valid_pipe
@@ -102,7 +102,7 @@ module pe_core
 			{ valid_1_r, valid_2_r, valid_3_r, valid_4_r } <=
 			{ 4{ 1'b0 } };
 		end
-		else
+		else if ( en )
 		begin
 			{ valid_1_r, valid_2_r, valid_3_r, valid_4_r } <=
 			{ i_valid,   valid_1_r, valid_2_r, valid_3_r };
@@ -111,24 +111,33 @@ module pe_core
 
 	always_ff @ ( posedge clk )
 	begin: proc_operands
+	if ( en )
+	begin
 		iact_r   <= i_iact;
 		weight_r <= i_weight;
+	end
 	end: proc_operands
 
 	always_ff @ ( posedge clk )
 	begin: proc_mul
+	if ( en )
+	begin
 		prod_1_r <= iact_r * weight_r;
 		prod_2_r <= prod_1_r; // retime
+	end
 	end: proc_mul
 
 	always_ff @ ( posedge clk )
 	begin: proc_sideband
 
+	if ( en )
+	begin
+
 		{ psum_col_id_1_r, psum_col_id_2_r, psum_col_id_3_r, psum_col_id_4_r } <=
         { i_psum_col_id,   psum_col_id_1_r, psum_col_id_2_r, psum_col_id_3_r };
 
-		{ psum_acc_begin_1_r, psum_acc_begin_2_r, psum_acc_begin_3_r } <=
-		{ i_psum_acc_begin,   psum_acc_begin_1_r, psum_acc_begin_2_r };
+		{ is_initial_row_1_r, is_initial_row_2_r, is_initial_row_3_r } <=
+		{ i_is_initial_row,   is_initial_row_1_r, is_initial_row_2_r };
 
 		{ wnd_begin_1_r, wnd_begin_2_r, wnd_begin_3_r } <=
 		{ i_wnd_begin,   wnd_begin_1_r, wnd_begin_2_r };
@@ -138,6 +147,7 @@ module pe_core
 
 		{ row_end_1_r, row_end_2_r, row_end_3_r, row_end_4_r } <=
 		{ i_row_end,   row_end_1_r, row_end_2_r, row_end_3_r };
+	end
 
 	end: proc_sideband
 
@@ -145,7 +155,7 @@ module pe_core
 	begin: proc_psum_comb
 		// Normal case ( window middle or end ): feedback
 		psum_new = psum_new_r;
-		if ( psum_acc_begin_3_r )
+		if ( is_initial_row_3_r && wnd_begin_3_r )
 		begin
 			// Accumulation begin: reset
 			psum_new = 'h0;
@@ -163,11 +173,16 @@ module pe_core
 
 	always_ff @ ( posedge clk )
 	begin: proc_psum_reg
-		if ( wnd_begin_2_r && !psum_acc_begin_2_r )
+	if ( en )
+	begin
+		if ( wnd_begin_2_r && !is_initial_row_2_r )
 		begin
+			// Clock psum spad output only on window begin in non-initial row 
 			psum_rd_r <= i_psum;
 		end
+
 		psum_new_r <= psum_new;
+	end
 	end: proc_psum_reg
 
 endmodule: pe_core
