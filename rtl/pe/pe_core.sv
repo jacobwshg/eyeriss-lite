@@ -40,7 +40,7 @@ module pe_core
 	input  logic [ DWIDTH-1:0 ] i_psum,
 	// Wr to psum spad
 	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_wr_addr,
-	output logic o_psum_wr_en
+	output logic o_psum_wr_en,
 	output logic [ DWIDTH-1:0 ] o_psum,
 );
 

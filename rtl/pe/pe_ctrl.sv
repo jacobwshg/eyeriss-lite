@@ -66,7 +66,7 @@ module pe_ctrl
 	output logic [ PSUM_PKT_WIDTH-1:0 ] o_psum_pkt,
 
 	/* To/from weight spad */
-	output logic o_spad_weight_set_read_before_write;
+	output logic o_spad_weight_set_read_before_write,
 	// Write
 	input  logic i_spad_weight_wr_ready,
 	output logic o_spad_weight_wr_valid,
@@ -86,7 +86,7 @@ module pe_ctrl
 	output logic [ DWIDTH-1:0 ] o_spad_iact,
 	// Read
 	output logic o_spad_iact_rd_en,
-	output logic [ WEIGHT_COL_ID_WIDTH-1:0 ] o_spad_iact_rd_addr,
+	output logic [ IACT_COL_ID_WIDTH-1:0 ] o_spad_iact_rd_addr,
 	input  logic [ DWIDTH-1:0 ] i_spad_iact,
 	/*
 	// Write
@@ -109,7 +109,7 @@ module pe_ctrl
 	input  logic [ DWIDTH-1:0 ] i_psum_iact,
 
 	/* Expose state for input selection by psum spad */
-	output logic o_compute_state;
+	output logic o_compute_state,
 
 	/* To/from core */
 	output logic o_core_rst,
