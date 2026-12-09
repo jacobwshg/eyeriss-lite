@@ -65,12 +65,8 @@ module pe_ctrl
 	output logic o_psum_valid,
 	output logic [ PSUM_PKT_WIDTH-1:0 ] o_psum_pkt,
 
-	/* From GLB bus; asserted after all rows done */
-	//input  logic i_finish_valid,
-	/* To GLB bus */
-	//output logic i_finish_ready,
-
 	/* To/from weight spad */
+	output logic o_spad_weight_set_read_before_write;
 	// Write
 	input  logic i_spad_weight_wr_ready,
 	output logic o_spad_weight_wr_valid,
@@ -111,6 +107,9 @@ module pe_ctrl
 	output logic o_spad_psum_rd_en,
 	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_spad_psum_rd_addr,
 	input  logic [ DWIDTH-1:0 ] i_psum_iact,
+
+	/* Expose state for input selection by psum spad */
+	output logic o_compute_state;
 
 	/* To/from core */
 	output logic o_core_rst,
@@ -238,7 +237,6 @@ module pe_ctrl
 	assign cfg_ready = ( fsm_state_r == S_INIT );
 	assign o_cfg_ready = cfg_ready;
 
-	//assign is_initial_row = ( safe_ifmap_row_id_r[ IACT_ROW_ID_WIDTH-1:0 ] === PE_ID );
 	assign is_initial_row = (
 		safe_filter_row_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === 'h0
 	);
@@ -261,6 +259,7 @@ module pe_ctrl
 	assign o_psum_valid  = tx_psum_valid;
 	assign o_psum_pkt    = tx_psum_pkt;
 
+	assign o_spad_weight_set_read_before_write = spad_weight_set_read_before_write;
 	// Wr weight
 	assign o_spad_weight_wr_valid     = spad_weight_wr_valid;
 	assign o_safe_spad_weight_wr_addr = safe_spad_weight_wr_addr_tmp;
@@ -277,6 +276,8 @@ module pe_ctrl
 	// Rd psum
 	assign o_spad_psum_rd_en   = ( fsm_state_r === S_FLUSH );
 	assign o_spad_psum_rd_addr = safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ];
+
+	assign o_compute_state = ( fsm_state_r === S_COMPUTE_ROW );
 
 	assign o_core_rst   = core_rst;
 	assign o_core_en    = ( fsm_state_r === S_COMPUTE_ROW );
