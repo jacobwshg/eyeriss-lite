@@ -8,7 +8,6 @@ module spad
 	input  logic clk,
 	input  logic rst,
 
-	input  logic i_setmode,
 	input  logic i_set_read_before_write,
 
 	output logic o_wr_ready,
@@ -30,7 +29,7 @@ module spad
 		READ_BEFORE_WRITE
 	} mode_t;
 
-	mode_t mode_r, mode_next;
+	mode_t mode;
 
 	/* 
 	 * Synchronized with rd addr clocked into underlying ram.
@@ -61,6 +60,9 @@ module spad
 		.i_rd_en( mem_rd_en ), .i_rd_addr( mem_rd_addr ), .o_rd_data( mem_rd_data )
 	);
 
+	assign mode = i_set_read_before_write ? READ_BEFORE_WRITE : WRITE_BEFORE_READ;
+		
+
 	assign mem_wr_en   = i_wr_valid && wr_ready;
 	assign mem_wr_addr = i_safe_wr_addr[ ADDR_WIDTH-1:0 ];
 	assign mem_wr_data = i_wr_data;
@@ -88,19 +90,10 @@ module spad
 
 	always_ff @ ( posedge clk )
 	begin
-		if ( i_setmode )
-		begin
-			mode_r <= (
-				i_set_read_before_write
-				? READ_BEFORE_WRITE : WRITE_BEFORE_READ
-			);
-		end
-
 		if ( rd_valid_next )
 		begin
 			safe_rd_addr_r <= i_safe_rd_addr;
 		end
-
 	end
 
 	always_comb
@@ -108,7 +101,7 @@ module spad
 		wr_ready = 1'b0;
 		rd_valid_next = 1'b0;
 
-		case ( mode_r )
+		case ( mode )
 
 		READ_BEFORE_WRITE:
 		begin
