@@ -106,7 +106,7 @@ module pe_ctrl
 	// Only read; core internally writes
 	output logic o_spad_psum_rd_en,
 	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_spad_psum_rd_addr,
-	input  logic [ DWIDTH-1:0 ] i_psum_iact,
+	input  logic [ DWIDTH-1:0 ] i_spad_psum,
 
 	/* Expose state for input selection by psum spad */
 	output logic o_compute_state,
@@ -131,26 +131,26 @@ module pe_ctrl
 		S_INIT, S_FILL, S_COMPUTE_ROW, S_FLUSH
 	} fsm_state_t;
 
-	struct packed
+	typedef struct packed
 	{
 		logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] row_id;
 		logic [ WEIGHT_COL_ID_WIDTH-1:0 ] col_id;
 		logic [ DWIDTH-1:0 ] weight;
-	} weight_pkt;
+	} weight_pkt_t;
 
-	struct packed
+	typedef struct packed
 	{
 		logic [ IACT_ROW_ID_WIDTH-1:0 ] row_id;
 		logic [ IACT_COL_ID_WIDTH-1:0 ] col_id;
-		logic [ DWIDTH-1:0 ] weight;
-	} iact_pkt;
+		logic [ DWIDTH-1:0 ] iact;
+	} iact_pkt_t;
 
-	struct packed
+	typedef struct packed
 	{
 		logic [ PSUM_ROW_ID_WIDTH-1:0 ] row_id;
 		logic [ PSUM_COL_ID_WIDTH-1:0 ] col_id;
 		logic [ DWIDTH-1:0 ] psum;
-	} psum_pkt;
+	} psum_pkt_t;
 
 	fsm_state_t fsm_state_r, fsm_state_next;
 
@@ -163,25 +163,27 @@ module pe_ctrl
 
 	logic             rx_iact_ready;
 	logic             rx_iact_valid;
-	struct iact_pkt   rx_iact_pkt;
+	iact_pkt_t   rx_iact_pkt;
 
 	logic             rx_weight_ready;
 	logic             rx_weight_valid;
-	struct weight_pkt rx_weight_pkt;
+	weight_pkt_t rx_weight_pkt;
 
 	logic             tx_weight_ready;
 	logic             tx_weight_valid;
-	struct weight_pkt tx_weight_pkt;
+	weight_pkt_t tx_weight_pkt;
 
 	logic             tx_psum_ready;
 	logic             tx_psum_valid;
-	struct psum_pkt   tx_psum_pkt;
+	psum_pkt_t   tx_psum_pkt;
 
 	/* Row counters */
 	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_r;
 	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_next;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_next;
+	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_r;
+	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_next;
 
 	logic is_initial_row;
 	logic is_final_row;
@@ -204,6 +206,7 @@ module pe_ctrl
 
 	/* Output aliases */
 	// Wr weight
+	logic spad_weight_set_read_before_write;
 	logic spad_weight_wr_valid;
 	logic [ DWIDTH-1:0 ] spad_wr_weight;
 	// Rd weight: only addr, already in counters above
@@ -238,10 +241,10 @@ module pe_ctrl
 	assign o_cfg_ready = cfg_ready;
 
 	assign is_initial_row = (
-		safe_filter_row_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === 'h0
+		safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === 'h0
 	);
 	assign is_final_row = (
-		safe_filter_row_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
+		safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
 	);
 
 	assign o_iact_ready  = rx_iact_ready;
@@ -310,7 +313,6 @@ module pe_ctrl
 		spad_psum_rd_valid_r <= spad_psum_rd_en;
 
 		case ( fsm_state_next )
-		begin
 			S_FILL:
 			begin
 				safe_spad_weight_wr_addr_r <= safe_spad_weight_wr_addr_tmp;
@@ -331,7 +333,7 @@ module pe_ctrl
 			default:
 			begin
 			end
-		end
+		endcase
 
 	end: proc_counter_reg
 
@@ -441,7 +443,10 @@ module pe_ctrl
 			begin
 				core_valid = 1'b1;
 
-				if ( safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1 ] === max_weight_col_id )
+				if (
+					safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1 ]
+					=== cfg_max_filter_col_id_r
+				)
 				begin
 					// Reset for next window
 					safe_spad_weight_rd_addr_next = 'h0;
@@ -468,11 +473,11 @@ module pe_ctrl
 			/* Send psum out */
 			if ( spad_psum_rd_valid_r )
 			begin
-				tx_psum_pkt.row_id, tx_psum_pkt.col_id, tx_psum_pkt.psum = 
+				{ tx_psum_pkt.row_id, tx_psum_pkt.col_id, tx_psum_pkt.psum } = 
 				{
 					safe_ofmap_row_id_r[ PSUM_ROW_ID_WIDTH-1:0 ],
 					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ],
-					spad_rd_psum;
+					i_spad_psum
 				};
 				tx_psum_valid = 1'b1;
 
@@ -511,6 +516,14 @@ module pe_ctrl
 			end
 		end
 
+		if ( fsm_state_next !== fsm_state_r )
+		begin
+			safe_spad_weight_rd_addr_next = 'h0;
+			safe_spad_iact_rd_wnd_base_next = 'h0;
+			safe_spad_iact_rd_addr_next = 'h0;
+			safe_spad_psum_rd_addr_next = 'h0;
+		end
+
 	end: proc_fill_compute_flush_comb
 
 	always_ff @ ( posedge clk )
@@ -537,8 +550,6 @@ module pe_ctrl
 				if ( i_cfg_valid )
 				begin
 					fsm_state_next = S_FILL;
-					safe_spad_weight_wr_addr_next = 'h0;
-					safe_spad_iact_wr_addr_next   = 'h0;
 				end
 			end
 
@@ -552,20 +563,12 @@ module pe_ctrl
 				begin
 					fsm_state_next = S_COMPUTE_ROW;
 					core_rst = 1'b1;
-					safe_spad_weight_rd_addr_next = 'h0;
-					safe_spad_iact_rd_wnd_base_next = 'h0;
-					safe_spad_iact_rd_addr_next = 'h0;
-
-					if ( !fill_initial_row_r )
-					begin
-						
-					end
 				end
 			end
 
 			S_COMPUTE_ROW:
 			begin
-				if ( core_row_done )
+				if ( i_core_row_done )
 				begin
 					if (
 						safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] ===
@@ -573,13 +576,10 @@ module pe_ctrl
 					)
 					begin
 						fsm_state_next = S_FLUSH;
-						safe_spad_psum_rd_addr_next = 'h0;
 					end
 					else
 					begin
 						fsm_state_next = S_FILL;
-						safe_spad_weight_wr_addr_next = 'h0;
-						safe_spad_iact_wr_addr_next   = 'h0;
 					end;
 				end
 			end
@@ -592,8 +592,6 @@ module pe_ctrl
 				)
 				begin
 					fsm_state_next = S_FILL;
-					safe_spad_weight_wr_addr_next = 'h0;
-					safe_spad_iact_wr_addr_next   = 'h0;
 				end
 			end
 

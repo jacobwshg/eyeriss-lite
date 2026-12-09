@@ -321,7 +321,7 @@ module pe
         /* Psum spad */
         .o_spad_psum_rd_en              (ctrl_psum_rd_en),
         .o_spad_psum_rd_addr            (ctrl_psum_rd_addr),
-        .i_psum_iact                    (spad_psum_rd_data),
+        .i_spad_psum                    (spad_psum_rd_data),
 
         .o_compute_state                (compute_state),
 
