@@ -41,7 +41,7 @@ module pe_core
 	// Wr to psum spad
 	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_psum_wr_addr,
 	output logic o_psum_wr_en,
-	output logic [ DWIDTH-1:0 ] o_psum,
+	output logic [ DWIDTH-1:0 ] o_psum
 );
 
 	/* Stage 1: Register operands ( read from ifmap and filter spad ) */

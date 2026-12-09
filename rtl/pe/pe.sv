@@ -110,6 +110,10 @@ module pe
     logic core_psum_wr_en;
     logic [DWIDTH-1:0] core_psum_wr_data;
 
+    // Controller psum read signals are kept separate from the
+    // selected psum RAM read interface.
+    logic ctrl_psum_rd_en;
+    logic [PSUM_COL_ID_WIDTH-1:0] ctrl_psum_rd_addr;
     /* Compute state */
     logic compute_state;
 
@@ -236,11 +240,6 @@ module pe
     // ------------------------------------------------------------
     // PE controller
     // ------------------------------------------------------------
-
-    // Controller psum read signals are kept separate from the
-    // selected psum RAM read interface.
-    logic ctrl_psum_rd_en;
-    logic [PSUM_COL_ID_WIDTH-1:0] ctrl_psum_rd_addr;
 
     pe_ctrl #(
         .PE_ROW_ID              (PE_ROW_ID),
