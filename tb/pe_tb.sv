@@ -3,29 +3,29 @@
 
 module pe_tb
 #(
-	parameter int PERIOD = 10;
-	parameter int TIMEOUT = 10000;
+	parameter int PERIOD = 10,
+	parameter int TIMEOUT = 10000,
 
 	parameter int PE_ID = 0,
 
 	parameter int DWIDTH = 16,
 
 	parameter int IFMAP_HEIGHT = 1,
-	parameter int IFMAP_WIDTH  = 3,
-	parameter int IACT_ROW_ID_WIDTH = $clog2( IFMAP_HEIGHT ),
-	parameter int IACT_COL_ID_WIDTH = $clog2( IFMAP_WIDTH  ),
+	parameter int IFMAP_WIDTH  = 4,
+	parameter int IACT_ROW_ID_WIDTH = $clog2( IFMAP_HEIGHT ) + 1,
+	parameter int IACT_COL_ID_WIDTH = $clog2( IFMAP_WIDTH  ) + 1,
 	parameter int IACT_PKT_WIDTH = IACT_ROW_ID_WIDTH + IACT_COL_ID_WIDTH + DWIDTH,
 
 	parameter int FILTER_HEIGHT = 1,
-	parameter int FILTER_WIDTH  = 2,
-	parameter int WEIGHT_ROW_ID_WIDTH = $clog2( FILTER_HEIGHT ),
-	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ),
+	parameter int FILTER_WIDTH  = 3,
+	parameter int WEIGHT_ROW_ID_WIDTH = $clog2( FILTER_HEIGHT ) + 1,
+	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ) + 1,
 	parameter int WEIGHT_PKT_WIDTH = WEIGHT_ROW_ID_WIDTH + WEIGHT_COL_ID_WIDTH + DWIDTH,
 
 	parameter int OFMAP_HEIGHT = 1,
 	parameter int OFMAP_WIDTH  = 2,
-	parameter int PSUM_ROW_ID_WIDTH = $clog2( OFMAP_HEIGHT ),
-	parameter int PSUM_COL_ID_WIDTH = $clog2( OFMAP_WIDTH  ),
+	parameter int PSUM_ROW_ID_WIDTH = $clog2( OFMAP_HEIGHT ) + 1,
+	parameter int PSUM_COL_ID_WIDTH = $clog2( OFMAP_WIDTH  ) + 1,
 	parameter int PSUM_PKT_WIDTH = PSUM_ROW_ID_WIDTH + PSUM_COL_ID_WIDTH + DWIDTH,
 
 	parameter logic IS_TOP_PE = 1'b0,
@@ -76,13 +76,12 @@ module pe_tb
 	logic [ IACT_COL_ID_WIDTH:0 ]   safe_iact_col_id;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_weight_row_id;
 	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_weight_col_id;
-	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_psum_row_id;
-	logic [ PSUM_COL_ID_WIDTH:0 ]   safe_psum_col_id;
 
 	logic [ IACT_ROW_ID_WIDTH-1:0 ]   iact_row_id;
 	logic [ IACT_COL_ID_WIDTH-1:0 ]   iact_col_id;
 	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] weight_row_id;
 	logic [ WEIGHT_COL_ID_WIDTH-1:0 ] weight_col_id;
+
 	logic [ PSUM_ROW_ID_WIDTH-1:0 ]   psum_row_id;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ]   psum_col_id;
 
@@ -102,7 +101,7 @@ module pe_tb
 		.IS_BOTTOM_PE			( IS_BOTTOM_PE ),
 		.IACT_SPAD_SIZE			( IACT_SPAD_SIZE ),
 		.WEIGHT_SPAD_SIZE		( WEIGHT_SPAD_SIZE ),
-		.PSUM_SPAD_SIZE			( PSUM_SPAD_SIZE ),
+		.PSUM_SPAD_SIZE			( PSUM_SPAD_SIZE )
 	) dut (
 		.clk					( clk ),
 		.rst					( rst ),
@@ -140,8 +139,6 @@ module pe_tb
 	assign iact_col_id   = safe_iact_col_id  [ IACT_COL_ID_WIDTH-1:0 ];   
 	assign weight_row_id = safe_weight_row_id[ WEIGHT_ROW_ID_WIDTH-1:0 ]; 
 	assign weight_col_id = safe_weight_col_id[ WEIGHT_COL_ID_WIDTH-1:0 ];
-	assign psum_row_id   = safe_psum_row_id  [ PSUM_ROW_ID_WIDTH-1:0 ];   
-	assign psum_col_id   = safe_psum_col_id  [ PSUM_COL_ID_WIDTH-1:0 ];  
 
 	assign { dut_psum_row_id, dut_psum_col_id, dut_psum } = dut_psum_pkt;
 
@@ -154,7 +151,7 @@ module pe_tb
 			#( PERIOD/2 );
 			clk = ~clk;
 		end
-	end: 
+	end: proc_clk
 
 	initial
 	begin: proc_rst
@@ -190,16 +187,17 @@ module pe_tb
 	begin: proc_init_ifmap
 		for (
 			safe_iact_row_id = 'h0;
-			safe_iact_row_id <= cfg_max_ifmap_row_id;
+			safe_iact_row_id < IFMAP_HEIGHT;
 			++safe_iact_row_id
 		)
 		begin
 			for (
 				safe_iact_col_id = 'h0;
-				safe_iact_col_id <= cfg_max_ifmap_col_id;
+				safe_iact_col_id < IFMAP_WIDTH;
 				++safe_iact_col_id
 			)
 			begin
+				ifmap[ iact_row_id ][ iact_col_id ] = 'h0;
 				ifmap[ iact_row_id ][ iact_col_id ] = $urandom_range( 4'hff );
 			end
 		end
@@ -212,13 +210,13 @@ module pe_tb
 	begin: proc_init_filter
 		for (
 			safe_weight_row_id = 'h0;
-			safe_weight_row_id <= cfg_max_filter_row_id;
+			safe_weight_row_id < FILTER_HEIGHT;
 			++safe_weight_row_id
 		)
 		begin
 			for (
 				safe_weight_col_id = 'h0;
-				safe_weight_col_id <= cfg_max_filter_col_id;
+				safe_weight_col_id <= FILTER_WIDTH;
 				++safe_weight_col_id
 			)
 			begin
@@ -228,7 +226,7 @@ module pe_tb
 		safe_weight_row_id = 'h0;
 		safe_weight_col_id = 'h0;
 
-	end: proc_init_ifmap
+	end: proc_init_filter
 
 	initial
 	begin: proc_tx_iact_row0

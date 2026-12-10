@@ -407,6 +407,8 @@ module pe_ctrl
 		S_FILL:	
 		begin
 			/* Fill iact spad */
+			// Always assert ready for bare ram iact spad in this state
+			rx_iact_ready = 1'b1;
 			if ( rx_iact_valid )
 			begin
 				safe_spad_iact_wr_addr_tmp = rx_iact_pkt.col_id;
