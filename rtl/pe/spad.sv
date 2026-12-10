@@ -45,6 +45,9 @@ module spad
 	logic rd_valid_next; 
 	logic rd_valid_r;
 
+	logic wr_in_range;
+	logic rd_in_range;
+
 	logic mem_wr_en;
 	logic [ ADDR_WIDTH-1:0 ] mem_wr_addr;
 	logic [ DWIDTH-1:0 ]     mem_wr_data;
@@ -61,13 +64,15 @@ module spad
 	);
 
 	assign mode = i_set_read_before_write ? READ_BEFORE_WRITE : WRITE_BEFORE_READ;
-		
 
-	assign mem_wr_en   = i_wr_valid && wr_ready;
+	assign wr_in_range = ( i_safe_wr_addr < SIZE );
+	assign rd_in_range = ( i_safe_rd_addr < SIZE );
+
+	assign mem_wr_en   = i_wr_valid && wr_in_range;
 	assign mem_wr_addr = i_safe_wr_addr[ ADDR_WIDTH-1:0 ];
 	assign mem_wr_data = i_wr_data;
 
-	assign mem_rd_en   = rd_valid_next;
+	assign mem_rd_en   = rd_valid_next && rd_in_range;
 	assign mem_rd_addr = i_safe_rd_addr[ ADDR_WIDTH-1:0 ];
 
 	assign o_wr_ready = wr_ready;
@@ -84,16 +89,14 @@ module spad
 		end
 		else
 		begin
-			rd_valid_r <= rd_valid_next;
+			// rd_valid_next = won't read garbage
+			rd_valid_r <= rd_valid_next && rd_in_range;
 		end
 	end: proc_reset
 
 	always_ff @ ( posedge clk )
 	begin
-		if ( rd_valid_next )
-		begin
-			safe_rd_addr_r <= i_safe_rd_addr;
-		end
+		safe_rd_addr_r <= i_safe_rd_addr;
 	end
 
 	always_comb
@@ -105,11 +108,8 @@ module spad
 
 		READ_BEFORE_WRITE:
 		begin
-			// Ensure actual read does not wrap
-			if ( i_safe_rd_addr[ ADDR_WIDTH ] === 1'b0 )
-			begin
-				rd_valid_next = 1'b1;
-			end	
+			rd_valid_next = 1'b1;
+
 			if ( safe_rd_addr_r > i_safe_wr_addr )
 			begin
 				wr_ready = 1'b1;
@@ -118,11 +118,8 @@ module spad
 
 		WRITE_BEFORE_READ:
 		begin
-			// Ensure actual write does not wrap
-			if ( i_safe_wr_addr[ ADDR_WIDTH ] === 1'b0 )
-			begin
-				wr_ready = 1'b1;
-			end
+			wr_ready = 1'b1;
+
 			if ( i_safe_wr_addr > i_safe_rd_addr )
 			begin
 				rd_valid_next = 1'b1;

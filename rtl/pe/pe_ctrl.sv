@@ -246,6 +246,7 @@ module pe_ctrl
 	);
 
 	assign o_iact_ready  = rx_iact_ready;
+	assign rx_iact_valid = i_iact_valid;
 	assign rx_iact_pkt   = i_iact_pkt;
 
 	assign o_weight_ready  = rx_weight_ready;
@@ -430,13 +431,17 @@ module pe_ctrl
 				/* Not initial row, has weights to send right; see below */
 			end
 			/* Write weight from left into spad */
+			safe_spad_weight_wr_addr_tmp = rx_weight_pkt.col_id;
+			spad_wr_weight = rx_weight_pkt.weight;
+
+			// Spad evaluates wr_ready by comparing new wr_addr with clocked
+			// rd_addr
 			// Only expose ready to left if weight spad is ready
 			rx_weight_ready = i_spad_weight_wr_ready;
+
 			if ( rx_weight_ready && rx_weight_valid )
 			begin
 				spad_weight_wr_valid = 1'b1;
-				safe_spad_weight_wr_addr_tmp = rx_weight_pkt.col_id;
-				spad_wr_weight = rx_weight_pkt.weight;
 			end
 
 		end
@@ -571,8 +576,8 @@ module pe_ctrl
 			begin
 				// Allow comparison with safe carry bit
 				if (
-					( safe_spad_weight_wr_addr_r >= cfg_max_ifmap_col_id_r ) &&
-					( safe_spad_iact_wr_addr_r  >= cfg_max_filter_col_id_r ) 
+					( safe_spad_weight_wr_addr_r >= cfg_max_filter_col_id_r ) &&
+					( safe_spad_iact_wr_addr_r  >= cfg_max_ifmap_col_id_r ) 
 				)
 				begin
 					fsm_state_next = S_COMPUTE_ROW;

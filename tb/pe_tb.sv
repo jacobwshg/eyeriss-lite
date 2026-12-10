@@ -4,7 +4,7 @@
 module pe_tb
 #(
 	parameter int PERIOD = 10,
-	parameter int TIMEOUT = 10000,
+	parameter int TIMEOUT = 2000,
 
 	parameter int PE_ID = 0,
 
