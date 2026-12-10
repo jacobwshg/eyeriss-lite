@@ -1,7 +1,10 @@
 
+`timescale 1 ns / 1 ns
+
 module pe_tb
 #(
 	parameter int PERIOD = 10;
+	parameter int TIMEOUT = 10000;
 
 	parameter int PE_ID = 0,
 
@@ -61,6 +64,27 @@ module pe_tb
 	logic psum_ready;
 	logic dut_psum_valid;
 	logic [ PSUM_PKT_WIDTH-1:0 ] dut_psum_pkt;
+	logic [ PSUM_ROW_ID_WIDTH-1:0 ] dut_psum_row_id;
+	logic [ PSUM_COL_ID_WIDTH-1:0 ] dut_psum_col_id;
+	logic [ DWIDTH-1:0 ] dut_psum;
+
+	logic [ DWIDTH-1:0 ] ifmap  [ 0:IFMAP_WIDTH  ] [ 0:IFMAP_HEIGHT  ];
+	logic [ DWIDTH-1:0 ] filter [ 0:FILTER_WIDTH ] [ 0:FILTER_HEIGHT ];
+	logic [ DWIDTH-1:0 ] ofmap  [ 0:OFMAP_WIDTH  ] [ 0:OFMAP_HEIGHT  ];
+
+	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_iact_row_id;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_iact_col_id;
+	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_weight_row_id;
+	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_weight_col_id;
+	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_psum_row_id;
+	logic [ PSUM_COL_ID_WIDTH:0 ]   safe_psum_col_id;
+
+	logic [ IACT_ROW_ID_WIDTH-1:0 ]   iact_row_id;
+	logic [ IACT_COL_ID_WIDTH-1:0 ]   iact_col_id;
+	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] weight_row_id;
+	logic [ WEIGHT_COL_ID_WIDTH-1:0 ] weight_col_id;
+	logic [ PSUM_ROW_ID_WIDTH-1:0 ]   psum_row_id;
+	logic [ PSUM_COL_ID_WIDTH-1:0 ]   psum_col_id;
 
 	pe #(
 		.PE_ID					( PE_ID ),
@@ -107,22 +131,202 @@ module pe_tb
 		.o_psum_pkt				( dut_psum_pkt )
 	);
 
+	assign cfg_max_ifmap_col_id  = IFMAP_WIDTH   - 1;
+	assign cfg_max_filter_col_id = FILTER_WIDTH  - 1;
+	assign cfg_max_ofmap_col_id  = OFMAP_WIDTH   - 1;
+	assign cfg_max_filter_row_id = FILTER_HEIGHT - 1;
+
+	assign iact_row_id   = safe_iact_row_id  [ IACT_ROW_ID_WIDTH-1:0 ];   
+	assign iact_col_id   = safe_iact_col_id  [ IACT_COL_ID_WIDTH-1:0 ];   
+	assign weight_row_id = safe_weight_row_id[ WEIGHT_ROW_ID_WIDTH-1:0 ]; 
+	assign weight_col_id = safe_weight_col_id[ WEIGHT_COL_ID_WIDTH-1:0 ];
+	assign psum_row_id   = safe_psum_row_id  [ PSUM_ROW_ID_WIDTH-1:0 ];   
+	assign psum_col_id   = safe_psum_col_id  [ PSUM_COL_ID_WIDTH-1:0 ];  
+
+	assign { dut_psum_row_id, dut_psum_col_id, dut_psum } = dut_psum_pkt;
+
 	initial
-	begin
+	begin: proc_clk
 		#0;
 		clk = 1'b0;
-	end
-
-	always
-	begin
-		#( PERIOD/2 );
-		clk = ~clk;
-	end
+		while ( 1'b1 )
+		begin
+			#( PERIOD/2 );
+			clk = ~clk;
+		end
+	end: 
 
 	initial
-	begin
-		
-	end
+	begin: proc_rst
+		#0;
+		rst = 1'b0;
+
+		@( negedge clk );
+		rst = 1'b1;
+
+		#( PERIOD * 10 );
+		@( negedge clk );
+		rst = 1'b0;
+
+	end: proc_rst
+
+	initial
+	begin: proc_cfg
+
+		cfg_valid = 1'b0;
+
+		@( posedge rst );
+		@( negedge rst );
+
+		@( posedge dut_cfg_ready );
+		@( negedge clk );
+		cfg_valid = 1'b1;
+		@( negedge clk );
+		cfg_valid = 1'b0;
+
+	end: proc_cfg
+
+	initial
+	begin: proc_init_ifmap
+		for (
+			safe_iact_row_id = 'h0;
+			safe_iact_row_id <= cfg_max_ifmap_row_id;
+			++safe_iact_row_id
+		)
+		begin
+			for (
+				safe_iact_col_id = 'h0;
+				safe_iact_col_id <= cfg_max_ifmap_col_id;
+				++safe_iact_col_id
+			)
+			begin
+				ifmap[ iact_row_id ][ iact_col_id ] = $urandom_range( 4'hff );
+			end
+		end
+		safe_iact_row_id = 'h0;
+		safe_iact_col_id = 'h0;
+
+	end: proc_init_ifmap
+
+	initial
+	begin: proc_init_filter
+		for (
+			safe_weight_row_id = 'h0;
+			safe_weight_row_id <= cfg_max_filter_row_id;
+			++safe_weight_row_id
+		)
+		begin
+			for (
+				safe_weight_col_id = 'h0;
+				safe_weight_col_id <= cfg_max_filter_col_id;
+				++safe_weight_col_id
+			)
+			begin
+				filter[ weight_row_id ][ weight_col_id ] = $urandom_range( 4'hff );
+			end
+		end
+		safe_weight_row_id = 'h0;
+		safe_weight_col_id = 'h0;
+
+	end: proc_init_ifmap
+
+	initial
+	begin: proc_tx_iact_row0
+
+		iact_pkt = 'h0;
+		iact_valid = 1'b0;
+		safe_iact_row_id = 'h0;
+
+		for (
+			safe_iact_col_id = 'h0;
+			safe_iact_col_id <= ( cfg_max_ifmap_col_id );
+		)
+		begin
+			iact_pkt = { iact_row_id, iact_col_id, ifmap[ iact_row_id ][ iact_col_id ] };
+			iact_valid = 1'b1;
+
+			@( negedge clk );
+			if ( !dut_iact_ready )
+			begin
+				continue;
+			end
+			else
+			begin
+				@( posedge clk );
+				++safe_iact_col_id;
+			end
+		end
+		safe_iact_col_id = 'h0;
+		iact_valid = 1'b0;
+
+	end: proc_tx_iact_row0
+
+	initial
+	begin: proc_tx_weight_row0
+
+		weight_pkt = 'h0;
+		weight_valid = 1'b0;
+		safe_weight_row_id = 'h0;
+
+		for (
+			safe_weight_col_id = 'h0;
+			safe_weight_col_id <= ( cfg_max_filter_col_id );
+		)
+		begin
+			weight_pkt = { weight_row_id, weight_col_id, ifmap[ weight_row_id ][ weight_col_id ] };
+			weight_valid = 1'b1;
+
+			@( negedge clk );
+			begin
+				if ( dut_weight_ready )
+				begin
+					@( posedge clk );
+					++safe_weight_col_id;
+				end
+			end
+		end
+		safe_weight_col_id = 'h0;
+		weight_valid = 1'b0;
+
+	end: proc_tx_weight_row0
+
+	initial
+	begin: proc_rx_psum
+
+		psum_ready = 1'b1;
+		psum_row_id = 'h0;
+		psum_col_id = 'h0;
+
+		for (
+			psum_col_id = 'h0;
+			psum_col_id !== cfg_max_ofmap_col_id;
+		)
+		begin
+			@ ( negedge clk );
+			if ( dut_psum_valid )
+			begin
+				$display(
+					"@%0t psum row_id=%0d, col_id=%0d, val=%0d",
+					$time, dut_psum_row_id, dut_psum_col_id, dut_psum
+				);
+				psum_col_id = dut_psum_col_id;
+			end
+		end
+
+		psum_ready = 1'b0;
+
+		$stop;
+
+	end: proc_rx_psum
+
+	initial
+	begin: proc_timeout
+
+		#TIMEOUT;
+		$display( "@%0t Timeout", $time );
+		$stop;
+
+	end: proc_timeout
 
 endmodule: pe_tb
 
