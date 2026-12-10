@@ -462,7 +462,7 @@ module pe_ctrl
 				core_valid = 1'b1;
 
 				if (
-					safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1 ] ===
+					safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] ===
 					cfg_max_filter_col_id_r
 				) // Read to end of filter row = end of window
 				begin
