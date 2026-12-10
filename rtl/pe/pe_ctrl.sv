@@ -1,9 +1,7 @@
 
 module pe_ctrl
 #(
-	parameter logic [ 7:0 ] PE_ROW_ID = 3,
-	parameter logic [ 7:0 ] PE_NUM_COLS = 4,
-	parameter logic [ 7:0 ] PE_COL_ID = 3,
+	parameter logic [ 7:0 ] PE_ID = 1, 
 
 	parameter int DWIDTH = 16,
 
@@ -182,8 +180,8 @@ module pe_ctrl
 	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_next;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_next;
-	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_r;
-	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_next;
+	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_r;
+	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_next;
 
 	logic is_initial_row;
 	logic is_final_row;
@@ -309,9 +307,12 @@ module pe_ctrl
 	always_ff @ ( posedge clk )
 	begin: proc_counter_reg
 
+		// clearing `*_rd_addr_next`s is crucial on state transitions
+		// to prevent stale read from end of row carrying to next state
 		spad_iact_rd_valid_r <= spad_iact_rd_en;
 		spad_psum_rd_valid_r <= spad_psum_rd_en;
 
+		// Use next state to allow clocking 0 values on state transition edge
 		case ( fsm_state_next )
 			S_FILL:
 			begin
@@ -329,6 +330,7 @@ module pe_ctrl
 			end
 			S_FLUSH:
 			begin
+				safe_spad_psum_rd_addr_r <= safe_spad_psum_rd_addr_next;
 			end
 			default:
 			begin
@@ -444,19 +446,19 @@ module pe_ctrl
 				core_valid = 1'b1;
 
 				if (
-					safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1 ]
-					=== cfg_max_filter_col_id_r
-				)
+					safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1 ] ===
+					cfg_max_filter_col_id_r
+				) // Read to end of filter row = end of window
 				begin
 					// Reset for next window
 					safe_spad_weight_rd_addr_next = 'h0;
-					safe_spad_iact_rd_wnd_base_next += 1'h1;
-					safe_spad_iact_rd_addr_next = safe_spad_iact_rd_wnd_base_next;
+					safe_spad_iact_rd_wnd_base_next = safe_spad_iact_rd_wnd_base_r + 1'h1;
+					safe_spad_iact_rd_addr_next     = safe_spad_iact_rd_wnd_base_next;
 				end
 				else
 				begin
 					safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r + 1'h1;
-					safe_spad_iact_rd_addr_next = safe_spad_iact_rd_addr_r + 1'h1;
+					safe_spad_iact_rd_addr_next   = safe_spad_iact_rd_addr_r + 1'h1;
 				end
 			end
 		end
@@ -464,10 +466,10 @@ module pe_ctrl
 		S_FLUSH:
 		begin
 			/* Send psums out and weights right; no weights to recv */
-			spad_weight_set_read_before_write = 1'b1;
+			spad_weight_set_read_before_write = 1'b0;
 			// Seek weight wr addr past row end, enabling read
 			safe_spad_weight_wr_addr_tmp = ( 1'h1 << WEIGHT_COL_ID_WIDTH );
-		
+
 			spad_psum_rd_en = 1'b1;
 
 			/* Send psum out */
@@ -475,7 +477,7 @@ module pe_ctrl
 			begin
 				{ tx_psum_pkt.row_id, tx_psum_pkt.col_id, tx_psum_pkt.psum } = 
 				{
-					safe_ofmap_row_id_r[ PSUM_ROW_ID_WIDTH-1:0 ],
+					PE_ID[ PSUM_ROW_ID_WIDTH-1:0 ],
 					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ],
 					i_spad_psum
 				};
@@ -483,7 +485,7 @@ module pe_ctrl
 
 				if ( tx_psum_ready && tx_psum_valid )
 				begin
-					safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_next + 1'h1;		
+					safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_r + 1'h1;		
 				end
 			end
 
@@ -516,6 +518,7 @@ module pe_ctrl
 			end
 		end
 
+		// Reset col state on any state transition
 		if ( fsm_state_next !== fsm_state_r )
 		begin
 			safe_spad_weight_rd_addr_next = 'h0;
@@ -587,7 +590,7 @@ module pe_ctrl
 			S_FLUSH:
 			begin
 				if (
-					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ] >
+					safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ] >
 					cfg_max_ofmap_col_id_r
 				)
 				begin
