@@ -282,7 +282,7 @@ module pe_tb
 		begin
 			weight_col_id = x[ WEIGHT_COL_ID_WIDTH-1:0 ];
 			weight_pkt =
-				{ weight_row_id, weight_col_id, ifmap[ weight_row_id ][ weight_col_id ] };
+				{ weight_row_id, weight_col_id, filter[ weight_row_id ][ weight_col_id ] };
 			weight_valid = 1'b1;
 
 			@( negedge clk );
