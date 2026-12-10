@@ -254,17 +254,17 @@ module pe_ctrl
 	assign rx_weight_pkt   = i_weight_pkt;
 
 	assign tx_weight_ready = i_weight_ready;
-	assign o_weight_valid  = tx_weight_valid;
-	assign o_weight_pkt    = tx_weight_pkt;
+	assign o_weight_valid  = tx_weight_valid;/* loop 8 */
+	assign o_weight_pkt    = tx_weight_pkt;/* loop 7 */
 
 	assign tx_psum_ready = i_psum_ready;
-	assign o_psum_valid  = tx_psum_valid;
-	assign o_psum_pkt    = tx_psum_pkt;
+	assign o_psum_valid  = tx_psum_valid;/* loop 6 */
+	assign o_psum_pkt    = tx_psum_pkt;/*loop 5*/
 
 	assign o_spad_weight_set_read_before_write = spad_weight_set_read_before_write;
 	// Wr weight
 	assign o_spad_weight_wr_valid     = spad_weight_wr_valid;
-	assign o_safe_spad_weight_wr_addr = safe_spad_weight_wr_addr_tmp;
+	assign o_safe_spad_weight_wr_addr = safe_spad_weight_wr_addr_tmp;/* loop 4 */
 	assign o_spad_weight              = spad_wr_weight;
 	// Rd weight
 	assign o_safe_spad_weight_rd_addr = safe_spad_weight_rd_addr_next;
@@ -274,10 +274,10 @@ module pe_ctrl
 	assign o_spad_iact         = spad_wr_iact;
 	// Rd iact
 	assign o_spad_iact_rd_en   = ( fsm_state_r === S_COMPUTE_ROW );
-	assign o_spad_iact_rd_addr = safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ];
+	assign o_spad_iact_rd_addr = safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ];/* loop 2 */
 	// Rd psum
 	assign o_spad_psum_rd_en   = ( fsm_state_r === S_FLUSH );
-	assign o_spad_psum_rd_addr = safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ];
+	assign o_spad_psum_rd_addr = safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ];/* loop 3 */
 
 	assign o_compute_state = ( fsm_state_r === S_COMPUTE_ROW );
 
@@ -349,7 +349,7 @@ module pe_ctrl
 
 	end: proc_counter_reg
 
-	always_comb
+	always_comb /* loop 1, loop 9 */
 	begin: proc_fill_compute_flush_comb
 
 		rx_iact_ready = 1'b0;
@@ -606,7 +606,7 @@ module pe_ctrl
 			S_FLUSH:
 			begin
 				if (
-					safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ] >
+					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ] >=
 					cfg_max_ofmap_col_id_r
 				)
 				begin

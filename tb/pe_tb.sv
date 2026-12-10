@@ -203,7 +203,11 @@ module pe_tb
 			begin
 				//ifmap[ iact_row_id ][ iact_col_id ] = 4'h3;
 				ifmap[ y ][ x ] = $urandom_range( 4'hf );
-			end
+				$display(
+					"[ TB ] ifmap[ %0d ][ %0d ] = %0d",
+					y, x, ifmap[ y ][ x ]
+				);
+		end
 		end
 		safe_iact_row_id = 'h0;
 		safe_iact_col_id = 'h0;
@@ -227,6 +231,10 @@ module pe_tb
 			)
 			begin
 				filter[ y ][ x ] = $urandom_range( 4'hf );
+				$display(
+					"[ TB ] filter[ %0d ][ %0d ] = %0d",
+					y, x, filter[ y ][ x ]
+				);
 			end
 		end
 		safe_weight_row_id = 'h0;
