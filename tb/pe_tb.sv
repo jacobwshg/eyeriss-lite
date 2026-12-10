@@ -22,8 +22,8 @@ module pe_tb
 	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ) + 1,
 	parameter int WEIGHT_PKT_WIDTH = WEIGHT_ROW_ID_WIDTH + WEIGHT_COL_ID_WIDTH + DWIDTH,
 
-	parameter int OFMAP_HEIGHT = 1,
-	parameter int OFMAP_WIDTH  = 2,
+	parameter int OFMAP_HEIGHT = IFMAP_HEIGHT - FILTER_HEIGHT + 1,
+	parameter int OFMAP_WIDTH  = IFMAP_WIDTH  - FILTER_WIDTH  + 1,
 	parameter int PSUM_ROW_ID_WIDTH = $clog2( OFMAP_HEIGHT ) + 1,
 	parameter int PSUM_COL_ID_WIDTH = $clog2( OFMAP_WIDTH  ) + 1,
 	parameter int PSUM_PKT_WIDTH = PSUM_ROW_ID_WIDTH + PSUM_COL_ID_WIDTH + DWIDTH,
@@ -68,14 +68,14 @@ module pe_tb
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] dut_psum_col_id;
 	logic [ DWIDTH-1:0 ] dut_psum;
 
-	logic [ DWIDTH-1:0 ] ifmap  [ 0:IFMAP_WIDTH  ] [ 0:IFMAP_HEIGHT  ];
-	logic [ DWIDTH-1:0 ] filter [ 0:FILTER_WIDTH ] [ 0:FILTER_HEIGHT ];
-	logic [ DWIDTH-1:0 ] ofmap  [ 0:OFMAP_WIDTH  ] [ 0:OFMAP_HEIGHT  ];
+	logic [ IFMAP_HEIGHT -1:0 ] [ IFMAP_WIDTH -1:0 ] [ DWIDTH-1:0 ] ifmap ;
+	logic [ FILTER_HEIGHT-1:0 ] [ FILTER_WIDTH-1:0 ] [ DWIDTH-1:0 ] filter;
+	logic [ OFMAP_HEIGHT -1:0 ] [ OFMAP_WIDTH -1:0 ] [ DWIDTH-1:0 ] ofmap ;
 
-	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_iact_row_id;
-	logic [ IACT_COL_ID_WIDTH:0 ]   safe_iact_col_id;
-	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_weight_row_id;
-	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_weight_col_id;
+	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_iact_row_id = 'h0;
+	logic [ IACT_COL_ID_WIDTH:0 ]   safe_iact_col_id = 'h0;
+	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_weight_row_id = 'h0;
+	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_weight_col_id = 'h0;
 
 	logic [ IACT_ROW_ID_WIDTH-1:0 ]   iact_row_id;
 	logic [ IACT_COL_ID_WIDTH-1:0 ]   iact_col_id;
@@ -135,10 +135,10 @@ module pe_tb
 	assign cfg_max_ofmap_col_id  = OFMAP_WIDTH   - 1;
 	assign cfg_max_filter_row_id = FILTER_HEIGHT - 1;
 
-	assign iact_row_id   = safe_iact_row_id  [ IACT_ROW_ID_WIDTH-1:0 ];   
-	assign iact_col_id   = safe_iact_col_id  [ IACT_COL_ID_WIDTH-1:0 ];   
-	assign weight_row_id = safe_weight_row_id[ WEIGHT_ROW_ID_WIDTH-1:0 ]; 
-	assign weight_col_id = safe_weight_col_id[ WEIGHT_COL_ID_WIDTH-1:0 ];
+	//assign iact_row_id   = safe_iact_row_id  [ IACT_ROW_ID_WIDTH-1:0 ];   
+	//assign iact_col_id   = safe_iact_col_id  [ IACT_COL_ID_WIDTH-1:0 ];   
+	//assign weight_row_id = safe_weight_row_id[ WEIGHT_ROW_ID_WIDTH-1:0 ]; 
+	//assign weight_col_id = safe_weight_col_id[ WEIGHT_COL_ID_WIDTH-1:0 ];
 
 	assign { dut_psum_row_id, dut_psum_col_id, dut_psum } = dut_psum_pkt;
 
@@ -175,9 +175,10 @@ module pe_tb
 		@( posedge rst );
 		@( negedge rst );
 
-		@( posedge dut_cfg_ready );
+		wait ( dut_cfg_ready );
 		@( negedge clk );
 		cfg_valid = 1'b1;
+		#( PERIOD * 5 );
 		@( negedge clk );
 		cfg_valid = 1'b0;
 
@@ -185,20 +186,23 @@ module pe_tb
 
 	initial
 	begin: proc_init_ifmap
+
 		for (
-			safe_iact_row_id = 'h0;
-			safe_iact_row_id < IFMAP_HEIGHT;
-			++safe_iact_row_id
+			//safe_iact_row_id = 'h0;
+			//safe_iact_row_id < IFMAP_HEIGHT;
+			//++safe_iact_row_id
+			int y = 0; y < IFMAP_HEIGHT; ++y
 		)
 		begin
 			for (
-				safe_iact_col_id = 'h0;
-				safe_iact_col_id < IFMAP_WIDTH;
-				++safe_iact_col_id
+				//safe_iact_col_id = 'h0;
+				//safe_iact_col_id < IFMAP_WIDTH;
+				//++safe_iact_col_id
+				int x = 0; x < IFMAP_WIDTH; ++x
 			)
 			begin
-				ifmap[ iact_row_id ][ iact_col_id ] = 'h0;
-				ifmap[ iact_row_id ][ iact_col_id ] = $urandom_range( 4'hff );
+				//ifmap[ iact_row_id ][ iact_col_id ] = 4'h3;
+				ifmap[ y ][ x ] = $urandom_range( 4'hf );
 			end
 		end
 		safe_iact_row_id = 'h0;
@@ -209,18 +213,20 @@ module pe_tb
 	initial
 	begin: proc_init_filter
 		for (
-			safe_weight_row_id = 'h0;
-			safe_weight_row_id < FILTER_HEIGHT;
-			++safe_weight_row_id
+			//safe_weight_row_id = 'h0;
+			//safe_weight_row_id < FILTER_HEIGHT;
+			//++safe_weight_row_id
+			int y = 0; y < FILTER_HEIGHT; ++y
 		)
 		begin
 			for (
-				safe_weight_col_id = 'h0;
-				safe_weight_col_id <= FILTER_WIDTH;
-				++safe_weight_col_id
+				//safe_weight_col_id = 'h0;
+				//safe_weight_col_id <= FILTER_WIDTH;
+				//++safe_weight_col_id
+				int x = 0; x < FILTER_WIDTH; ++x
 			)
 			begin
-				filter[ weight_row_id ][ weight_col_id ] = $urandom_range( 4'hff );
+				filter[ y ][ x ] = $urandom_range( 4'hf );
 			end
 		end
 		safe_weight_row_id = 'h0;
@@ -233,13 +239,15 @@ module pe_tb
 
 		iact_pkt = 'h0;
 		iact_valid = 1'b0;
-		safe_iact_row_id = 'h0;
+
+		iact_row_id = 'h0;
 
 		for (
-			safe_iact_col_id = 'h0;
-			safe_iact_col_id <= ( cfg_max_ifmap_col_id );
+			int x = 'h0;
+			x <= cfg_max_ifmap_col_id;
 		)
 		begin
+			iact_col_id = x[ IACT_COL_ID_WIDTH-1:0 ];
 			iact_pkt = { iact_row_id, iact_col_id, ifmap[ iact_row_id ][ iact_col_id ] };
 			iact_valid = 1'b1;
 
@@ -251,7 +259,7 @@ module pe_tb
 			else
 			begin
 				@( posedge clk );
-				++safe_iact_col_id;
+				++x;
 			end
 		end
 		safe_iact_col_id = 'h0;
@@ -264,24 +272,30 @@ module pe_tb
 
 		weight_pkt = 'h0;
 		weight_valid = 1'b0;
-		safe_weight_row_id = 'h0;
+
+		weight_row_id = 'h0;
 
 		for (
-			safe_weight_col_id = 'h0;
-			safe_weight_col_id <= ( cfg_max_filter_col_id );
+			int x = 'h0;
+			x <= cfg_max_filter_col_id;
 		)
 		begin
-			weight_pkt = { weight_row_id, weight_col_id, ifmap[ weight_row_id ][ weight_col_id ] };
+			weight_col_id = x[ WEIGHT_COL_ID_WIDTH-1:0 ];
+			weight_pkt =
+				{ weight_row_id, weight_col_id, ifmap[ weight_row_id ][ weight_col_id ] };
 			weight_valid = 1'b1;
 
 			@( negedge clk );
+			if ( !dut_weight_ready )
 			begin
-				if ( dut_weight_ready )
-				begin
-					@( posedge clk );
-					++safe_weight_col_id;
-				end
+				continue;
 			end
+			else
+			begin
+				@( posedge clk );
+				++x;
+			end
+
 		end
 		safe_weight_col_id = 'h0;
 		weight_valid = 1'b0;
