@@ -29,6 +29,7 @@ module pe
 	parameter int IACT_SPAD_SIZE = ( 1 << IACT_COL_ID_WIDTH ),
 	parameter int WEIGHT_SPAD_SIZE = ( 1 << WEIGHT_COL_ID_WIDTH ),
 	parameter int PSUM_SPAD_SIZE = ( 1 << PSUM_COL_ID_WIDTH )
+
 )
 ( 
 	input logic clk,
@@ -40,36 +41,33 @@ module pe
 	input logic [ IACT_COL_ID_WIDTH-1:0 ] i_cfg_max_ifmap_col_id,
 	input logic [ WEIGHT_COL_ID_WIDTH-1:0 ] i_cfg_max_filter_col_id,
 	input logic [ PSUM_COL_ID_WIDTH-1:0 ] i_cfg_max_ofmap_col_id,
-	input logic [ IACT_ROW_ID_WIDTH-1:0 ] i_cfg_max_ifmap_initial_row_id,
+	//input logic [ IACT_ROW_ID_WIDTH-1:0 ] i_cfg_max_ifmap_initial_row_id,
 	input logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] i_cfg_max_filter_row_id,
 
 	/* To GLB bus */
 	output logic o_iact_ready,
-
 	/* From GLB bus, multicast */
 	input logic i_iact_valid,
 	input logic [ IACT_PKT_WIDTH-1:0 ] i_iact_pkt,
 
 	/* To left PE; if leftmost, to GLB */
 	output logic o_weight_ready,
-
 	/* From left PE; if leftmost, from GLB */
 	input logic i_weight_valid,
 	input logic [ WEIGHT_PKT_WIDTH-1:0 ] i_weight_pkt,
 
 	/* From right PE */
 	input logic i_weight_ready,
-
 	/* To right PE */
 	output logic o_weight_valid,
 	output logic [ WEIGHT_PKT_WIDTH-1:0 ] o_weight_pkt,
 
 	/* From GLB bus */
 	input logic i_psum_ready,
-
 	/* To GLB bus */
 	output logic o_psum_valid,
 	output logic [ PSUM_PKT_WIDTH-1:0 ] o_psum_pkt
+
  );
 
 	// ------------------------------------------------------------
@@ -274,7 +272,7 @@ module pe
 		.i_cfg_max_ifmap_col_id		( i_cfg_max_ifmap_col_id ),
 		.i_cfg_max_filter_col_id	( i_cfg_max_filter_col_id ),
 		.i_cfg_max_ofmap_col_id		( i_cfg_max_ofmap_col_id ),
-		.i_cfg_max_ifmap_initial_row_id	( i_cfg_max_ifmap_initial_row_id ),
+		//.i_cfg_max_ifmap_initial_row_id	( i_cfg_max_ifmap_initial_row_id ),
 		.i_cfg_max_filter_row_id		( i_cfg_max_filter_row_id ),
 
 		/* GLB iact */

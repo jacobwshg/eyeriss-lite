@@ -36,7 +36,7 @@ module pe_ctrl
 	input  logic [ WEIGHT_COL_ID_WIDTH-1:0 ] i_cfg_max_filter_col_id,
 	input  logic [ PSUM_COL_ID_WIDTH-1:0 ]   i_cfg_max_ofmap_col_id,
 	// ID of base row in 2-D conv window
-	input  logic [ IACT_ROW_ID_WIDTH-1:0 ]   i_cfg_max_ifmap_initial_row_id,
+	//input  logic [ IACT_ROW_ID_WIDTH-1:0 ]   i_cfg_max_ifmap_initial_row_id,
 	input  logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] i_cfg_max_filter_row_id,
 
 	/* To GLB bus */
@@ -156,7 +156,7 @@ module pe_ctrl
 	logic [ IACT_COL_ID_WIDTH-1:0 ]   cfg_max_ifmap_col_id_r;
 	logic [ WEIGHT_COL_ID_WIDTH-1:0 ] cfg_max_filter_col_id_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ]   cfg_max_ofmap_col_id_r;
-	logic [ IACT_ROW_ID_WIDTH-1:0 ]   cfg_max_ifmap_initial_row_id_r;
+	//logic [ IACT_ROW_ID_WIDTH-1:0 ]   cfg_max_ifmap_initial_row_id_r;
 	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] cfg_max_filter_row_id_r;
 
 	logic        rx_iact_ready;
@@ -299,7 +299,7 @@ module pe_ctrl
 			cfg_max_filter_col_id_r <= i_cfg_max_filter_col_id;
 			cfg_max_ofmap_col_id_r  <= i_cfg_max_ofmap_col_id;
 
-			cfg_max_ifmap_initial_row_id_r <= i_cfg_max_ifmap_initial_row_id;
+			//cfg_max_ifmap_initial_row_id_r <= i_cfg_max_ifmap_initial_row_id;
 			cfg_max_filter_row_id_r        <= i_cfg_max_filter_row_id;
 		end
 	end: proc_cfg_reg

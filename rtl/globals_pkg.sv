@@ -22,7 +22,5 @@ package globals_pkg;
 			( GLB_NUM_IFMAP_ROWS_PER_BANK - 1 ) // round up
 		) / GLB_NUM_IFMAP_ROWS_PER_BANK;
 
-	parameter int 
-
 endpackage: globals_pkg
 
