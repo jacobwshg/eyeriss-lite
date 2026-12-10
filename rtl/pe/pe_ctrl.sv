@@ -113,7 +113,7 @@ module pe_ctrl
 	output logic o_core_rst,
 	output logic o_core_en,
 	output logic o_core_valid,
-	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] o_core_psum_col_id,
+	output logic [ PSUM_COL_ID_WIDTH-1:0 ] o_core_psum_col_id,
 	output logic [ DWIDTH-1:0 ] o_core_weight,
 	output logic [ DWIDTH-1:0 ] o_core_iact,
 	output logic o_core_is_initial_row,
@@ -177,9 +177,9 @@ module pe_ctrl
 
 	/* Row counters */
 	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_r;
-	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_tmp;
+	//logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_tmp;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r;
-	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_tmp;
+	//logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_tmp;
 	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_r;
 	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_next;
 
