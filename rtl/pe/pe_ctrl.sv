@@ -159,27 +159,27 @@ module pe_ctrl
 	logic [ IACT_ROW_ID_WIDTH-1:0 ]   cfg_max_ifmap_initial_row_id_r;
 	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] cfg_max_filter_row_id_r;
 
-	logic             rx_iact_ready;
-	logic             rx_iact_valid;
+	logic        rx_iact_ready;
+	logic        rx_iact_valid;
 	iact_pkt_t   rx_iact_pkt;
 
-	logic             rx_weight_ready;
-	logic             rx_weight_valid;
+	logic        rx_weight_ready;
+	logic        rx_weight_valid;
 	weight_pkt_t rx_weight_pkt;
 
-	logic             tx_weight_ready;
-	logic             tx_weight_valid;
+	logic        tx_weight_ready;
+	logic        tx_weight_valid;
 	weight_pkt_t tx_weight_pkt;
 
-	logic             tx_psum_ready;
-	logic             tx_psum_valid;
+	logic        tx_psum_ready;
+	logic        tx_psum_valid;
 	psum_pkt_t   tx_psum_pkt;
 
 	/* Row counters */
 	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_r;
-	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_next;
+	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_tmp;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r;
-	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_next;
+	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_tmp;
 	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_r;
 	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_next;
 
@@ -320,6 +320,15 @@ module pe_ctrl
 				safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next;
 				safe_spad_iact_wr_addr_r   <= safe_spad_iact_wr_addr_tmp;
 				safe_spad_iact_rd_addr_r   <= safe_spad_iact_rd_addr_next;
+
+				if ( rx_iact_valid )
+				begin
+					safe_ifmap_row_id_r <= rx_iact_pkt.row_id;
+				end
+				if ( rx_weight_valid )
+				begin
+					safe_filter_row_id_r <= rx_weight_pkt.row_id;
+				end
 			end
 			S_COMPUTE_ROW:
 			begin
