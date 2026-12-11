@@ -95,6 +95,17 @@ module pe_core
 	assign o_psum_rd_addr = psum_col_id_1_r;
 	assign o_psum_rd_en = ( wnd_begin_1_r && !is_initial_row_1_r );
 
+	always_ff @ ( negedge clk )
+	begin
+		if ( i_valid )
+		begin
+			$strobe(
+				"PE core received operands weight = %0d ( 0x%0h ), iact = %0d ( 0x%0h )",
+				i_weight, i_weight, i_iact, i_iact
+			);
+		end
+	end
+
 	always_ff @ ( posedge clk )
 	begin: proc_valid_pipe
 		if ( rst )
