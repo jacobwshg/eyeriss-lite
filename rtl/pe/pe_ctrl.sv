@@ -234,12 +234,11 @@ module pe_ctrl
 	/* Composite condition */
 	logic spad_weight_rd_valid;
 
-	/* Fill status */
+	/* Fill/flush status */
 	logic rx_weight_row_done;
 	logic rx_weight_row_done_r;	
 	logic rx_iact_row_done;
 	logic rx_iact_row_done_r;
-
 	logic tx_weight_row_done;
 	logic tx_weight_row_done_r;
 
@@ -601,7 +600,6 @@ module pe_ctrl
 			};
 
 			tx_weight_valid = !tx_weight_row_done_r;
-			//tx_weight_valid = 1'b1;
 
 			if ( tx_weight_valid && tx_weight_ready )
 			begin
