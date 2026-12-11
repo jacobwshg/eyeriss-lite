@@ -355,7 +355,8 @@ module pe_ctrl
 			end
 			S_FLUSH:
 			begin
-				safe_spad_psum_rd_addr_r <= safe_spad_psum_rd_addr_next;
+				safe_spad_psum_rd_addr_r   <= safe_spad_psum_rd_addr_next;
+				safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next;
 			end
 			default:
 			begin
