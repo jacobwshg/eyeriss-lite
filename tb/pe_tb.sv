@@ -10,14 +10,14 @@ module pe_tb
 
 	parameter int DWIDTH = 16,
 
-	parameter int IFMAP_HEIGHT = 1,
-	parameter int IFMAP_WIDTH  = 8,
+	parameter int IFMAP_HEIGHT = 2,
+	parameter int IFMAP_WIDTH  = 3,
 	parameter int IACT_ROW_ID_WIDTH = $clog2( IFMAP_HEIGHT ) + 1,
 	parameter int IACT_COL_ID_WIDTH = $clog2( IFMAP_WIDTH  ) + 1,
 	parameter int IACT_PKT_WIDTH = IACT_ROW_ID_WIDTH + IACT_COL_ID_WIDTH + DWIDTH,
 
-	parameter int FILTER_HEIGHT = 1,
-	parameter int FILTER_WIDTH  = 4,
+	parameter int FILTER_HEIGHT = 2,
+	parameter int FILTER_WIDTH  = 1,
 	parameter int WEIGHT_ROW_ID_WIDTH = $clog2( FILTER_HEIGHT ) + 1,
 	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ) + 1,
 	parameter int WEIGHT_PKT_WIDTH = WEIGHT_ROW_ID_WIDTH + WEIGHT_COL_ID_WIDTH + DWIDTH,
@@ -57,7 +57,7 @@ module pe_tb
 	logic weight_valid;
 	logic [ WEIGHT_PKT_WIDTH-1:0 ] weight_pkt;
 
-	logic weight_ready;
+	logic weight_ready = 1'b0;
 	logic dut_weight_valid;
 	logic [ WEIGHT_PKT_WIDTH-1:0 ] dut_weight_pkt;
 
@@ -204,11 +204,12 @@ module pe_tb
 				//ifmap[ iact_row_id ][ iact_col_id ] = 4'h3;
 				ifmap[ y ][ x ] = $urandom_range( 4'hf );
 				$display(
-					"[ TB ] ifmap[ %0d ][ %0d ] = %0d",
-					y, x, ifmap[ y ][ x ]
+					"[ TB ] ifmap[ %0d ][ %0d ] = %0d ( 0x%0h )",
+					y, x, ifmap[ y ][ x ], ifmap[ y ][ x ]
 				);
 		end
 		end
+		$display();
 		safe_iact_row_id = 'h0;
 		safe_iact_col_id = 'h0;
 
@@ -232,83 +233,88 @@ module pe_tb
 			begin
 				filter[ y ][ x ] = $urandom_range( 4'hf );
 				$display(
-					"[ TB ] filter[ %0d ][ %0d ] = %0d",
-					y, x, filter[ y ][ x ]
+					"[ TB ] filter[ %0d ][ %0d ] = %0d ( 0x%0h )",
+					y, x, filter[ y ][ x ], filter[ y ][ x ]
 				);
 			end
 		end
+		$display();
 		safe_weight_row_id = 'h0;
 		safe_weight_col_id = 'h0;
 
 	end: proc_init_filter
 
 	initial
-	begin: proc_tx_iact_row0
+	begin: proc_tx_iact
 
 		iact_pkt = 'h0;
 		iact_valid = 1'b0;
 
 		iact_row_id = 'h0;
+		iact_col_id = 'h0;
 
-		for (
-			int x = 'h0;
-			x <= cfg_max_ifmap_col_id;
-		)
+		for ( int y = 'h0; y < IFMAP_HEIGHT; ++y )
 		begin
-			iact_col_id = x[ IACT_COL_ID_WIDTH-1:0 ];
-			iact_pkt = { iact_row_id, iact_col_id, ifmap[ iact_row_id ][ iact_col_id ] };
-			iact_valid = 1'b1;
+			iact_row_id = y[ IACT_ROW_ID_WIDTH-1:0 ];
+			for ( int x = 'h0; x < IFMAP_WIDTH; )
+			begin
+				iact_col_id = x[ IACT_COL_ID_WIDTH-1:0 ];
+				iact_pkt = { iact_row_id, iact_col_id, ifmap[ iact_row_id ][ iact_col_id ] };
+				iact_valid = 1'b1;
 
-			@( negedge clk );
-			if ( !dut_iact_ready )
-			begin
-				continue;
-			end
-			else
-			begin
-				@( posedge clk );
-				++x;
+				@( negedge clk );
+				if ( !dut_iact_ready )
+				begin
+					continue;
+				end
+				else
+				begin
+					@( posedge clk );
+					++x;
+				end
 			end
 		end
+
 		safe_iact_col_id = 'h0;
 		iact_valid = 1'b0;
 
-	end: proc_tx_iact_row0
+	end: proc_tx_iact
 
 	initial
-	begin: proc_tx_weight_row0
+	begin: proc_tx_weight
 
 		weight_pkt = 'h0;
 		weight_valid = 1'b0;
 
 		weight_row_id = 'h0;
+		weight_col_id = 'h0;
 
-		for (
-			int x = 'h0;
-			x <= cfg_max_filter_col_id;
-		)
+		for ( int y = 'h0; y < FILTER_HEIGHT; ++y )
 		begin
-			weight_col_id = x[ WEIGHT_COL_ID_WIDTH-1:0 ];
-			weight_pkt =
-				{ weight_row_id, weight_col_id, filter[ weight_row_id ][ weight_col_id ] };
-			weight_valid = 1'b1;
-
-			@( negedge clk );
-			if ( !dut_weight_ready )
+			weight_row_id = y[ WEIGHT_ROW_ID_WIDTH-1:0 ];
+			for ( int x = 'h0; x < FILTER_WIDTH; )
 			begin
-				continue;
-			end
-			else
-			begin
-				@( posedge clk );
-				++x;
-			end
+				weight_col_id = x[ WEIGHT_COL_ID_WIDTH-1:0 ];
+				weight_pkt =
+					{ weight_row_id, weight_col_id, filter[ weight_row_id ][ weight_col_id ] };
+				weight_valid = 1'b1;
 
+				@( negedge clk );
+				if ( !dut_weight_ready )
+				begin
+					continue;
+				end
+				else
+				begin
+					@( posedge clk );
+					++x;
+				end
+			end
 		end
 		safe_weight_col_id = 'h0;
 		weight_valid = 1'b0;
 
-	end: proc_tx_weight_row0
+	end: proc_tx_weight
 
 	initial
 	begin: proc_rx_psum
@@ -326,8 +332,8 @@ module pe_tb
 			if ( dut_psum_valid )
 			begin
 				$display(
-					"@%0t psum row_id=%0d, col_id=%0d, val=%0d",
-					$time, dut_psum_row_id, dut_psum_col_id, dut_psum
+					"@%0t psum [ %0d ][ %0d ] = %0d ( 0x%0h )",
+					$time, dut_psum_row_id, dut_psum_col_id, dut_psum, dut_psum
 				);
 				psum_col_id = dut_psum_col_id;
 			end
