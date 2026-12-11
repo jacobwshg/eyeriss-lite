@@ -199,8 +199,8 @@ module pe_ctrl
 	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_rd_addr_next;
 	logic [ IACT_COL_ID_WIDTH:0 ]   safe_spad_iact_rd_addr_r;
 
-	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_spad_psum_rd_addr_r;
-	logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_spad_psum_rd_addr_next;
+	logic [ PSUM_COL_ID_WIDTH:0 ]   safe_spad_psum_rd_addr_r;
+	logic [ PSUM_COL_ID_WIDTH:0 ]   safe_spad_psum_rd_addr_next;
 
 	/* Output aliases */
 	// Wr weight
