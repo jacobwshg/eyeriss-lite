@@ -279,12 +279,12 @@ module pe_ctrl
 	assign o_spad_iact_wr_addr = safe_spad_iact_wr_addr_tmp[ IACT_COL_ID_WIDTH-1:0 ];
 	assign o_spad_iact         = spad_wr_iact;
 	// Rd iact
-	assign o_spad_iact_rd_en   = ( fsm_state_r === S_COMPUTE_ROW );
-	//assign o_spad_iact_rd_en   = spad_iact_rd_en;
+	//assign o_spad_iact_rd_en   = ( fsm_state_r === S_COMPUTE_ROW );
+	assign o_spad_iact_rd_en   = spad_iact_rd_en;
 	assign o_spad_iact_rd_addr = safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ];/* loop 2 */
 	// Rd psum
-	assign o_spad_psum_rd_en   = ( fsm_state_r === S_FLUSH );
-	//assign o_spad_psum_rd_en   = spad_psum_rd_en;
+	//assign o_spad_psum_rd_en   = ( fsm_state_r === S_FLUSH );
+	assign o_spad_psum_rd_en   = spad_psum_rd_en;
 	assign o_spad_psum_rd_addr = safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ];/* loop 3 */
 
 	assign o_compute_state = ( fsm_state_r === S_COMPUTE_ROW );
@@ -481,13 +481,24 @@ module pe_ctrl
 			safe_spad_weight_wr_addr_tmp = 1'h1 << WEIGHT_COL_ID_WIDTH ;
 
 			spad_iact_rd_en = 1'b1;
+			//if ( safe_spad_iact_rd_addr_next <= cfg_max_ifmap_col_id_r )
+			//begin
+			//	spad_iact_rd_en = 1'b1;
+			//end
 
 			if ( spad_iact_rd_valid_r && spad_weight_rd_valid )
 			/*
 			 *  spad responses valid, and match prev cycle request addrs
 			*/
 			begin
-				core_valid = 1'b1;
+				//core_valid = 1'b1;
+				// After iact spad rd addr has gone out of range,
+				// don't assert valid while we wait for core pipeline
+				// to writeback remaining psums and flush row_done
+				core_valid = (
+					safe_spad_iact_rd_addr_r[ IACT_COL_ID_WIDTH-1:0 ] <=
+					cfg_max_ifmap_col_id_r
+				);
 
 				if (
 					safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] ===
@@ -499,16 +510,11 @@ module pe_ctrl
 					safe_spad_iact_rd_wnd_base_next = safe_spad_iact_rd_wnd_base_r + 1'h1;
 					safe_spad_iact_rd_addr_next     = safe_spad_iact_rd_wnd_base_next;
 				end
-				else
+				else if ( core_valid )
 				begin
 					safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r + 1'h1;
 					safe_spad_iact_rd_addr_next   = safe_spad_iact_rd_addr_r + 1'h1;
 				end
-
-				//if ( safe_spad_iact_rd_addr_next <= cfg_max_ifmap_col_id_r )
-				//begin
-				//	spad_iact_rd_en = 1'b1;
-				//end
 
 			end
 		end
@@ -521,6 +527,10 @@ module pe_ctrl
 			safe_spad_weight_wr_addr_tmp = ( 1'h1 << WEIGHT_COL_ID_WIDTH );
 
 			spad_psum_rd_en = 1'b1;
+			//if ( safe_spad_psum_rd_addr_next <= cfg_max_ofmap_col_id_r )
+			//begin
+			//	spad_psum_rd_en = 1'b1;
+			//end
 
 			/* Send psum out */
 			if ( spad_psum_rd_valid_r )
@@ -538,11 +548,6 @@ module pe_ctrl
 					safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_r + 1'h1;		
 				end
 			end
-
-			//if ( safe_spad_psum_rd_addr_next <= cfg_max_ofmap_col_id_r )
-			//begin
-			//	spad_psum_rd_en = 1'b1;
-			//end
 
 			/* Send weight right; see below */
 		end

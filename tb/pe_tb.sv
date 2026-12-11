@@ -10,13 +10,13 @@ module pe_tb
 
 	parameter int DWIDTH = 16,
 
-	parameter int IFMAP_HEIGHT = 2,
-	parameter int IFMAP_WIDTH  = 3,
+	parameter int IFMAP_HEIGHT = 4,
+	parameter int IFMAP_WIDTH  = 12,
 	parameter int IACT_ROW_ID_WIDTH = $clog2( IFMAP_HEIGHT ) + 1,
 	parameter int IACT_COL_ID_WIDTH = $clog2( IFMAP_WIDTH  ) + 1,
 	parameter int IACT_PKT_WIDTH = IACT_ROW_ID_WIDTH + IACT_COL_ID_WIDTH + DWIDTH,
 
-	parameter int FILTER_HEIGHT = 2,
+	parameter int FILTER_HEIGHT = 4,
 	parameter int FILTER_WIDTH  = 1,
 	parameter int WEIGHT_ROW_ID_WIDTH = $clog2( FILTER_HEIGHT ) + 1,
 	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ) + 1,
@@ -50,18 +50,18 @@ module pe_tb
 	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] cfg_max_filter_row_id;
 
 	logic dut_iact_ready;
-	logic iact_valid;
-	logic [ IACT_PKT_WIDTH-1:0 ] iact_pkt;
+	logic iact_valid = 1'b0;
+	logic [ IACT_PKT_WIDTH-1:0 ] iact_pkt = 'h0;
 
 	logic dut_weight_ready;
-	logic weight_valid;
-	logic [ WEIGHT_PKT_WIDTH-1:0 ] weight_pkt;
+	logic weight_valid = 1'b0;
+	logic [ WEIGHT_PKT_WIDTH-1:0 ] weight_pkt = 'h0;
 
 	logic weight_ready = 1'b0;
 	logic dut_weight_valid;
 	logic [ WEIGHT_PKT_WIDTH-1:0 ] dut_weight_pkt;
 
-	logic psum_ready;
+	logic psum_ready = 1'b0;;
 	logic dut_psum_valid;
 	logic [ PSUM_PKT_WIDTH-1:0 ] dut_psum_pkt;
 	logic [ PSUM_ROW_ID_WIDTH-1:0 ] dut_psum_row_id;
@@ -273,6 +273,9 @@ module pe_tb
 					++x;
 				end
 			end
+
+			//#( PERIOD * 10 );
+
 		end
 
 		safe_iact_col_id = 'h0;
@@ -310,6 +313,9 @@ module pe_tb
 					++x;
 				end
 			end
+
+			//#( PERIOD * 10 );
+
 		end
 		safe_weight_col_id = 'h0;
 		weight_valid = 1'b0;
@@ -346,10 +352,18 @@ module pe_tb
 	end: proc_rx_psum
 
 	initial
+	begin: proc_rx_weight
+
+		// TODO
+		weight_ready = 1'b1;
+
+	end: proc_rx_weight
+
+	initial
 	begin: proc_timeout
 
 		#TIMEOUT;
-		$display( "@%0t Timeout", $time );
+		$display( "@%0t TIMEOUT", $time );
 		$stop;
 
 	end: proc_timeout
