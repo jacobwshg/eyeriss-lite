@@ -419,13 +419,42 @@ module pe_ctrl
 		//spad_iact_rd_valid_r <= spad_iact_rd_en;
 		//spad_psum_rd_valid_r <= spad_psum_rd_en;
 
-		if ( fsm_state_r === S_FILL && fsm_state_next !== fsm_state_r )
+		// Update row counters based on inbound packets
+		if ( fsm_state_r === S_FILL )
 		begin
-			safe_tx_weight_row_id_r <= safe_rx_weight_row_id_r;
+			if ( rx_weight_valid && rx_weight_ready )
+			begin
+				safe_rx_weight_row_id_r <= rx_weight_pkt.row_id;
+			end
+
+			if ( rx_iact_valid && rx_iact_ready )
+			begin
+				safe_ifmap_row_id_r <= rx_iact_pkt.row_id;
+			end
+
+			if ( fsm_state_next !== S_FILL )
+			begin
+				safe_tx_weight_row_id_r <= safe_rx_weight_row_id_r;
+			end
 		end
 
-		// Use next state to allow clocking 0 values on state transition edge
-		case ( fsm_state_next )
+		// Reset col counters on any state transition
+		if ( fsm_state_next !== fsm_state_r )
+		begin
+			safe_spad_weight_rd_addr_r <= 'h0;
+			safe_spad_iact_rd_wnd_base_r <= 'h0;
+			safe_spad_iact_rd_addr_r <= 'h0;
+			safe_spad_psum_rd_addr_r <= 'h0;
+
+			rx_weight_row_done_r = 1'b0;
+			rx_iact_row_done_r   = 1'b0;
+			tx_weight_row_done_r = 1'b0;
+
+			spad_iact_rd_valid_r <= 1'b0;
+			spad_psum_rd_valid_r <= 1'b0;
+		end
+		else
+		case ( fsm_state_r )
 			S_FILL:
 			begin
 				safe_spad_weight_wr_addr_r <= safe_spad_weight_wr_addr_tmp;
@@ -437,16 +466,6 @@ module pe_ctrl
 				rx_iact_row_done_r   <= rx_iact_row_done;
 
 				tx_weight_row_done_r <= tx_weight_row_done;
-
-				if ( rx_weight_valid && rx_weight_ready )
-				begin
-					safe_rx_weight_row_id_r <= rx_weight_pkt.row_id;
-				end
-				if ( rx_iact_valid && rx_iact_ready )
-				begin
-					safe_ifmap_row_id_r <= rx_iact_pkt.row_id;
-				end
-
 			end
 			S_COMPUTE_ROW:
 			begin
@@ -595,6 +614,10 @@ module pe_ctrl
 			// This is omitted for timing. The garbage does not go
 			// into PE core because core_valid is pulled low.
 			spad_iact_rd_en = 1'b1;
+			//spad_iact_rd_en = (
+			//	safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ] <=
+			//	cfg_max_ifmap_col_id_r
+			//);
 
 			if ( spad_iact_rd_valid_r && spad_weight_rd_valid )
 			// Spad responses valid, and match prev cycle request addrs
@@ -688,19 +711,6 @@ module pe_ctrl
 
 			end
 
-		end
-
-		// Reset col state on any state transition
-		if ( fsm_state_next !== fsm_state_r )
-		begin
-			safe_spad_weight_rd_addr_next = 'h0;
-			safe_spad_iact_rd_wnd_base_next = 'h0;
-			safe_spad_iact_rd_addr_next = 'h0;
-			safe_spad_psum_rd_addr_next = 'h0;
-
-			rx_weight_row_done = 1'b0;
-			rx_iact_row_done = 1'b0;
-			tx_weight_row_done = 1'b0;
 		end
 
 	end: proc_fill_compute_flush_comb
