@@ -235,10 +235,10 @@ module pe_ctrl
 	logic spad_weight_rd_valid;
 
 	/* Fill status */
-	logic spad_weight_fill_done;
-	logic spad_weight_fill_done_r;	
-	logic spad_iact_fill_done;
-	logic spad_iact_fill_done_r;
+	logic rx_weight_row_done;
+	logic rx_weight_row_done_r;	
+	logic rx_iact_row_done;
+	logic rx_iact_row_done_r;
 
 	logic tx_weight_row_done;
 	logic tx_weight_row_done_r;
@@ -358,8 +358,8 @@ module pe_ctrl
 				safe_spad_iact_wr_addr_r   <= safe_spad_iact_wr_addr_tmp;
 				safe_spad_iact_rd_addr_r   <= safe_spad_iact_rd_addr_next;
 
-				spad_weight_fill_done_r <= spad_weight_fill_done;
-				spad_iact_fill_done_r   <= spad_iact_fill_done;
+				rx_weight_row_done_r <= rx_weight_row_done;
+				rx_iact_row_done_r   <= rx_iact_row_done;
 
 				tx_weight_row_done_r <= tx_weight_row_done;
 
@@ -431,8 +431,8 @@ module pe_ctrl
 			( safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] === i_spad_weight_col_id )
 		);
 
-		spad_weight_fill_done = spad_weight_fill_done_r;
-		spad_iact_fill_done   = spad_iact_fill_done_r;
+		rx_weight_row_done = rx_weight_row_done_r;
+		rx_iact_row_done   = rx_iact_row_done_r;
 		tx_weight_row_done = tx_weight_row_done_r;
 
 		core_valid = 1'b0;
@@ -459,14 +459,14 @@ module pe_ctrl
 			safe_spad_iact_wr_addr_tmp = rx_iact_pkt.col_id;
 			spad_wr_iact = rx_iact_pkt.iact;
 
-			rx_iact_ready = !spad_iact_fill_done_r;
+			rx_iact_ready = !rx_iact_row_done_r;
 			if ( rx_iact_ready && rx_iact_valid )
 			begin
 				spad_iact_wr_en = 1'b1;
 
 				if ( rx_iact_pkt.col_id === cfg_max_ifmap_col_id_r )
 				begin
-					spad_iact_fill_done = 1'b1;
+					rx_iact_row_done = 1'b1;
 				end
 			end
 
@@ -492,14 +492,14 @@ module pe_ctrl
 			spad_wr_weight = rx_weight_pkt.weight;
 
 			// Only expose ready to left if weight spad is ready
-			rx_weight_ready = ( !spad_weight_fill_done_r ) && i_spad_weight_wr_ready;
+			rx_weight_ready = ( !rx_weight_row_done_r ) && i_spad_weight_wr_ready;
 
 			if ( rx_weight_ready && rx_weight_valid )
 			begin
 				spad_weight_wr_valid = 1'b1;
 				if ( rx_weight_pkt.col_id === cfg_max_filter_col_id_r )
 				begin
-					spad_weight_fill_done = 1'b1;
+					rx_weight_row_done = 1'b1;
 				end
 			end
 
@@ -620,8 +620,8 @@ module pe_ctrl
 			safe_spad_iact_rd_addr_next = 'h0;
 			safe_spad_psum_rd_addr_next = 'h0;
 
-			spad_weight_fill_done = 1'b0;
-			spad_iact_fill_done = 1'b0;
+			rx_weight_row_done = 1'b0;
+			rx_iact_row_done = 1'b0;
 			tx_weight_row_done = 1'b0;
 		end
 
@@ -679,7 +679,7 @@ module pe_ctrl
 			S_FILL:
 			begin
 				if (
-					spad_weight_fill_done_r && spad_iact_fill_done_r
+					rx_weight_row_done_r && rx_iact_row_done_r
 					&& tx_weight_row_done_r
 				)
 				begin
