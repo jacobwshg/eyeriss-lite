@@ -341,8 +341,8 @@ module pe_ctrl
 
 		// For bare rams used as iact and psum spads, asserted rd_en before
 		// clk edge translates to read data being valid after the edge
-		spad_iact_rd_valid_r <= spad_iact_rd_en;
-		spad_psum_rd_valid_r <= spad_psum_rd_en;
+		//spad_iact_rd_valid_r <= spad_iact_rd_en;
+		//spad_psum_rd_valid_r <= spad_psum_rd_en;
 
 		if ( fsm_state_r === S_FILL && fsm_state_next !== fsm_state_r )
 		begin
@@ -375,12 +375,16 @@ module pe_ctrl
 			end
 			S_COMPUTE_ROW:
 			begin
+				spad_iact_rd_valid_r <= spad_iact_rd_en;
+
 				safe_spad_weight_rd_addr_r   <= safe_spad_weight_rd_addr_next;
 				safe_spad_iact_rd_wnd_base_r <= safe_spad_iact_rd_wnd_base_next;
 				safe_spad_iact_rd_addr_r     <= safe_spad_iact_rd_addr_next;
 			end
 			S_FLUSH:
 			begin
+				spad_psum_rd_valid_r <= spad_psum_rd_en;
+
 				safe_spad_psum_rd_addr_r   <= safe_spad_psum_rd_addr_next;
 				safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next;
 
