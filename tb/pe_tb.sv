@@ -10,14 +10,14 @@ module pe_tb
 
 	parameter int DWIDTH = 16,
 
-	parameter int IFMAP_HEIGHT = 4,
-	parameter int IFMAP_WIDTH  = 12,
+	parameter int IFMAP_HEIGHT = 2,
+	parameter int IFMAP_WIDTH  = 4,
 	parameter int IACT_ROW_ID_WIDTH = $clog2( IFMAP_HEIGHT ) + 1,
 	parameter int IACT_COL_ID_WIDTH = $clog2( IFMAP_WIDTH  ) + 1,
 	parameter int IACT_PKT_WIDTH = IACT_ROW_ID_WIDTH + IACT_COL_ID_WIDTH + DWIDTH,
 
-	parameter int FILTER_HEIGHT = 4,
-	parameter int FILTER_WIDTH  = 1,
+	parameter int FILTER_HEIGHT = 2,
+	parameter int FILTER_WIDTH  = 2,
 	parameter int WEIGHT_ROW_ID_WIDTH = $clog2( FILTER_HEIGHT ) + 1,
 	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ) + 1,
 	parameter int WEIGHT_PKT_WIDTH = WEIGHT_ROW_ID_WIDTH + WEIGHT_COL_ID_WIDTH + DWIDTH,
@@ -60,6 +60,9 @@ module pe_tb
 	logic weight_ready = 1'b0;
 	logic dut_weight_valid;
 	logic [ WEIGHT_PKT_WIDTH-1:0 ] dut_weight_pkt;
+	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] dut_weight_row_id;
+	logic [ WEIGHT_COL_ID_WIDTH-1:0 ] dut_weight_col_id;
+	logic [ DWIDTH-1:0 ] dut_weight;
 
 	logic psum_ready = 1'b0;;
 	logic dut_psum_valid;
@@ -140,6 +143,7 @@ module pe_tb
 	//assign weight_row_id = safe_weight_row_id[ WEIGHT_ROW_ID_WIDTH-1:0 ]; 
 	//assign weight_col_id = safe_weight_col_id[ WEIGHT_COL_ID_WIDTH-1:0 ];
 
+	assign { dut_weight_row_id, dut_weight_col_id, dut_weight } = dut_weight_pkt;
 	assign { dut_psum_row_id, dut_psum_col_id, dut_psum } = dut_psum_pkt;
 
 	initial
@@ -204,7 +208,7 @@ module pe_tb
 				//ifmap[ iact_row_id ][ iact_col_id ] = 4'h3;
 				ifmap[ y ][ x ] = $urandom_range( 4'hf );
 				$display(
-					"[ TB ] ifmap[ %0d ][ %0d ] = %0d ( 0x%0h )",
+					"[ pe_tb ] ifmap[ %0d ][ %0d ] = %0d ( 0x%0h )",
 					y, x, ifmap[ y ][ x ], ifmap[ y ][ x ]
 				);
 		end
@@ -233,7 +237,7 @@ module pe_tb
 			begin
 				filter[ y ][ x ] = $urandom_range( 4'hf );
 				$display(
-					"[ TB ] filter[ %0d ][ %0d ] = %0d ( 0x%0h )",
+					"[ pe_tb ] filter[ %0d ][ %0d ] = %0d ( 0x%0h )",
 					y, x, filter[ y ][ x ], filter[ y ][ x ]
 				);
 			end
@@ -338,7 +342,7 @@ module pe_tb
 			if ( dut_psum_valid )
 			begin
 				$display(
-					"@%0t psum [ %0d ][ %0d ] = %0d ( 0x%0h )",
+					"@%0t [ pe_tb ] psum [ %0d ][ %0d ] = %0d ( 0x%0h )",
 					$time, dut_psum_row_id, dut_psum_col_id, dut_psum, dut_psum
 				);
 				psum_col_id = dut_psum_col_id;
@@ -347,7 +351,7 @@ module pe_tb
 
 		psum_ready = 1'b0;
 
-		$stop;
+		//$stop;
 
 	end: proc_rx_psum
 
@@ -357,13 +361,37 @@ module pe_tb
 		// TODO
 		weight_ready = 1'b1;
 
+		for ( int y = 'h0; y < FILTER_HEIGHT; ++y )
+		begin
+			for ( int x = 'h0; x < FILTER_WIDTH; )
+			begin
+
+				@( negedge clk );
+				if ( !dut_weight_valid )
+				begin
+					continue;
+				end
+
+				$display(
+					"@%0t [ pe_tb ] DUT shifted out filter[ %0d ][ %0d ] = %0d",
+					$time, dut_weight_row_id, dut_weight_col_id, dut_weight
+				);
+
+				@( posedge clk );
+				++x;
+			end
+
+		end
+
+		$stop;
+
 	end: proc_rx_weight
 
 	initial
 	begin: proc_timeout
 
 		#TIMEOUT;
-		$display( "@%0t TIMEOUT", $time );
+		$display( "@%0t [ pe_tb ] TIMEOUT", $time );
 		$stop;
 
 	end: proc_timeout

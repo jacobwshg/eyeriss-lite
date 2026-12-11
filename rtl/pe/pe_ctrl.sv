@@ -441,13 +441,13 @@ module pe_ctrl
 			end
 
 			spad_weight_set_read_before_write = 1'b1;
+
 			/* Read weight from spad and send right */
 			if ( is_initial_row )
 			begin
-				// Seek weight read addr past row end, enabling write
-				// TODO remember to set spad mode
-				safe_spad_weight_rd_addr_next = ( 1'h1 << WEIGHT_COL_ID_WIDTH );
 				// No packet to send right
+				// Seek weight read addr past row end, enabling write
+				safe_spad_weight_rd_addr_next = ( 1'h1 << WEIGHT_COL_ID_WIDTH );
 			end
 			else
 			begin
@@ -455,17 +455,17 @@ module pe_ctrl
 			end
 
 			/* Write weight from left into spad */
-			// Spad evaluates wr_ready by comparing new wr_addr with clocked
-			// rd_addr
+			// Spad evaluates wr_ready by comparing new wr_addr from rx pkt with its clocked
+			// rd_addr, so wr_addr_tmp shouldn't be gated by current wr_ready
 			safe_spad_weight_wr_addr_tmp = rx_weight_pkt.col_id;
 			spad_wr_weight = rx_weight_pkt.weight;
+
 			// Only expose ready to left if weight spad is ready
 			rx_weight_ready = ( !spad_weight_fill_done_r ) && i_spad_weight_wr_ready;
 
 			if ( rx_weight_ready && rx_weight_valid )
 			begin
 				spad_weight_wr_valid = 1'b1;
-
 				if ( rx_weight_pkt.col_id === cfg_max_filter_col_id_r )
 				begin
 					spad_weight_fill_done = 1'b1;
@@ -480,9 +480,9 @@ module pe_ctrl
 			// Seek weight write addr past row end, enabling read
 			safe_spad_weight_wr_addr_tmp = 1'h1 << WEIGHT_COL_ID_WIDTH ;
 
-			// Strictly speaking, we shouldn't enable read ( register rd addr )
+			// Strictly speaking, shouldn't enable read ( register rd addr )
 			// when rd_addr_next is past range, else spad returns garbage.
-			// This is omitted in the interest of timing. The garbage does not go
+			// This is omitted for timing. The garbage does not go
 			// into PE core because core_valid is pulled low.
 			spad_iact_rd_en = 1'b1;
 
@@ -585,6 +585,28 @@ module pe_ctrl
 		end
 
 	end: proc_fill_compute_flush_comb
+
+	always_ff @ ( negedge clk )
+	begin: proc_disp_weight_pkt
+		if ( rx_weight_valid && rx_weight_ready )
+		begin 
+			$strobe(
+				"@%0t [ pe_ctrl ] rx weight row_id=%0d, col_id=%0d, val=%0d( 0x%0h )",
+				$time, rx_weight_pkt.row_id, rx_weight_pkt.col_id,
+				rx_weight_pkt.weight,
+				rx_weight_pkt.weight
+			);
+		end
+		if ( tx_weight_valid && tx_weight_ready )
+		begin
+			$strobe(
+				"@%0t [ pe_ctrl ] tx weight row_id=%0d, col_id=%0d, val=%0d( 0x%0h )",
+				$time, tx_weight_pkt.row_id, tx_weight_pkt.col_id,
+				tx_weight_pkt.weight,
+				tx_weight_pkt.weight
+			);
+		end
+	end: proc_disp_weight_pkt
 
 	always_ff @ ( posedge clk )
 	begin: proc_fsm_reg

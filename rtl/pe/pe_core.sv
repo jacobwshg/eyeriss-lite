@@ -100,7 +100,7 @@ module pe_core
 		if ( i_valid )
 		begin
 			$strobe(
-				"@%0t PE core received operands weight = %0d ( 0x%0h ), iact = %0d ( 0x%0h )",
+				"@%0t [ pe_core ] operands: weight = %0d ( 0x%0h ), iact = %0d ( 0x%0h )",
 				$time, i_weight, i_weight, i_iact, i_iact
 			);
 		end
