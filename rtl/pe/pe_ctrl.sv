@@ -235,6 +235,12 @@ module pe_ctrl
 	/* Composite condition */
 	logic spad_weight_rd_valid;
 
+	/* Fill status */
+	logic spad_weight_fill_done;
+	logic spad_weight_fill_done_r;	
+	logic spad_iact_fill_done;
+	logic spad_iact_fill_done_r;	
+
 	assign cfg_ready = ( fsm_state_r == S_INIT );
 	assign o_cfg_ready = cfg_ready;
 
@@ -274,9 +280,11 @@ module pe_ctrl
 	assign o_spad_iact         = spad_wr_iact;
 	// Rd iact
 	assign o_spad_iact_rd_en   = ( fsm_state_r === S_COMPUTE_ROW );
+	//assign o_spad_iact_rd_en   = spad_iact_rd_en;
 	assign o_spad_iact_rd_addr = safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ];/* loop 2 */
 	// Rd psum
 	assign o_spad_psum_rd_en   = ( fsm_state_r === S_FLUSH );
+	//assign o_spad_psum_rd_en   = spad_psum_rd_en;
 	assign o_spad_psum_rd_addr = safe_spad_psum_rd_addr_next[ PSUM_COL_ID_WIDTH-1:0 ];/* loop 3 */
 
 	assign o_compute_state = ( fsm_state_r === S_COMPUTE_ROW );
@@ -308,8 +316,12 @@ module pe_ctrl
 	always_ff @ ( posedge clk )
 	begin: proc_counter_reg
 
-		// clearing `*_rd_addr_next`s is crucial on state transitions
-		// to prevent stale read from end of row carrying to next state
+		// Since we send `*_rd_addr_next` to spads, resetting to 0 is crucial 
+		// on state transitions to prevent stale read from end of row 
+		// carrying to next state
+
+		// For bare rams used as iact and psum spads, asserted rd_en before
+		// clk edge translates to read data being valid after the edge
 		spad_iact_rd_valid_r <= spad_iact_rd_en;
 		spad_psum_rd_valid_r <= spad_psum_rd_en;
 
@@ -322,21 +334,24 @@ module pe_ctrl
 				safe_spad_iact_wr_addr_r   <= safe_spad_iact_wr_addr_tmp;
 				safe_spad_iact_rd_addr_r   <= safe_spad_iact_rd_addr_next;
 
-				if ( rx_iact_valid )
-				begin
-					safe_ifmap_row_id_r <= rx_iact_pkt.row_id;
-				end
-				if ( rx_weight_valid )
+				spad_weight_fill_done_r <= spad_weight_fill_done;
+				spad_iact_fill_done_r   <= spad_iact_fill_done;
+
+				if ( rx_weight_valid && !spad_weight_fill_done_r )
 				begin
 					safe_filter_row_id_r <= rx_weight_pkt.row_id;
 				end
+				if ( rx_iact_valid && !spad_iact_fill_done_r )
+				begin
+					safe_ifmap_row_id_r <= rx_iact_pkt.row_id;
+				end
+
 			end
 			S_COMPUTE_ROW:
 			begin
 				safe_spad_weight_rd_addr_r   <= safe_spad_weight_rd_addr_next;
 				safe_spad_iact_rd_wnd_base_r <= safe_spad_iact_rd_wnd_base_next;
 				safe_spad_iact_rd_addr_r     <= safe_spad_iact_rd_addr_next;
-		
 			end
 			S_FLUSH:
 			begin
@@ -387,6 +402,9 @@ module pe_ctrl
 			( i_spad_weight_col_id === safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] )
 		);
 
+		spad_weight_fill_done = spad_weight_fill_done_r;
+		spad_iact_fill_done   = spad_iact_fill_done_r;
+
 		core_valid = 1'b0;
 		// 1-D conv window base iact ID = psum ID
 		core_psum_col_id = safe_spad_iact_rd_wnd_base_r[ PSUM_COL_ID_WIDTH-1:0 ];
@@ -408,13 +426,18 @@ module pe_ctrl
 		S_FILL:	
 		begin
 			/* Fill iact spad */
-			// Always assert ready for bare ram iact spad in this state
-			rx_iact_ready = 1'b1;
-			if ( rx_iact_valid )
+			safe_spad_iact_wr_addr_tmp = rx_iact_pkt.col_id;
+			spad_wr_iact = rx_iact_pkt.iact;
+
+			rx_iact_ready = !spad_iact_fill_done_r;
+			if ( rx_iact_ready && rx_iact_valid )
 			begin
-				safe_spad_iact_wr_addr_tmp = rx_iact_pkt.col_id;
 				spad_iact_wr_en = 1'b1;
-				spad_wr_iact = rx_iact_pkt.iact;
+
+				if ( rx_iact_pkt.col_id === cfg_max_ifmap_col_id_r )
+				begin
+					spad_iact_fill_done = 1'b1;
+				end
 			end
 
 			spad_weight_set_read_before_write = 1'b1;
@@ -430,18 +453,23 @@ module pe_ctrl
 			begin
 				/* Not initial row, has weights to send right; see below */
 			end
-			/* Write weight from left into spad */
-			safe_spad_weight_wr_addr_tmp = rx_weight_pkt.col_id;
-			spad_wr_weight = rx_weight_pkt.weight;
 
+			/* Write weight from left into spad */
 			// Spad evaluates wr_ready by comparing new wr_addr with clocked
 			// rd_addr
+			safe_spad_weight_wr_addr_tmp = rx_weight_pkt.col_id;
+			spad_wr_weight = rx_weight_pkt.weight;
 			// Only expose ready to left if weight spad is ready
-			rx_weight_ready = i_spad_weight_wr_ready;
+			rx_weight_ready = ( !spad_weight_fill_done_r ) && i_spad_weight_wr_ready;
 
 			if ( rx_weight_ready && rx_weight_valid )
 			begin
 				spad_weight_wr_valid = 1'b1;
+
+				if ( rx_weight_pkt.col_id === cfg_max_filter_col_id_r )
+				begin
+					spad_weight_fill_done = 1'b1;
+				end
 			end
 
 		end
@@ -476,6 +504,12 @@ module pe_ctrl
 					safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r + 1'h1;
 					safe_spad_iact_rd_addr_next   = safe_spad_iact_rd_addr_r + 1'h1;
 				end
+
+				//if ( safe_spad_iact_rd_addr_next <= cfg_max_ifmap_col_id_r )
+				//begin
+				//	spad_iact_rd_en = 1'b1;
+				//end
+
 			end
 		end
 
@@ -504,6 +538,11 @@ module pe_ctrl
 					safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_r + 1'h1;		
 				end
 			end
+
+			//if ( safe_spad_psum_rd_addr_next <= cfg_max_ofmap_col_id_r )
+			//begin
+			//	spad_psum_rd_en = 1'b1;
+			//end
 
 			/* Send weight right; see below */
 		end
@@ -541,6 +580,9 @@ module pe_ctrl
 			safe_spad_iact_rd_wnd_base_next = 'h0;
 			safe_spad_iact_rd_addr_next = 'h0;
 			safe_spad_psum_rd_addr_next = 'h0;
+
+			spad_weight_fill_done = 1'b0;
+			spad_iact_fill_done = 1'b0;
 		end
 
 	end: proc_fill_compute_flush_comb
@@ -574,11 +616,7 @@ module pe_ctrl
 
 			S_FILL:
 			begin
-				// Allow comparison with safe carry bit
-				if (
-					( safe_spad_weight_wr_addr_r >= cfg_max_filter_col_id_r ) &&
-					( safe_spad_iact_wr_addr_r  >= cfg_max_ifmap_col_id_r ) 
-				)
+				if ( spad_weight_fill_done_r && spad_iact_fill_done_r )
 				begin
 					fsm_state_next = S_COMPUTE_ROW;
 					core_rst = 1'b1;
