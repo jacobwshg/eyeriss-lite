@@ -178,13 +178,12 @@ module pe_ctrl
 	/* Row counters */
 	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_r;
 	//logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_tmp;
-	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r;
-	//logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_tmp;
-	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_r;
-	//logic [ PSUM_ROW_ID_WIDTH:0 ]   safe_ofmap_row_id_next;
+	//logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r; // Inappropriate tx/rx overload
+	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_rx_weight_row_id_r;
+	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_tx_weight_row_id_r;
 
-	logic is_initial_row;
-	logic is_final_row;
+	logic is_initial_row_r;
+	//logic is_final_row;
 
 	/* Col counters */
 	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_spad_weight_wr_addr_tmp;
@@ -239,17 +238,17 @@ module pe_ctrl
 	logic spad_weight_fill_done;
 	logic spad_weight_fill_done_r;	
 	logic spad_iact_fill_done;
-	logic spad_iact_fill_done_r;	
+	logic spad_iact_fill_done_r;
+
+	logic tx_weight_row_done;
+	logic tx_weight_row_done_r;
 
 	assign cfg_ready = ( fsm_state_r == S_INIT );
 	assign o_cfg_ready = cfg_ready;
 
-	assign is_initial_row = (
-		safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === 'h0
-	);
-	assign is_final_row = (
-		safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
-	);
+	//assign is_final_row = (
+	//	safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
+	//);
 
 	assign o_iact_ready  = rx_iact_ready;
 	assign rx_iact_valid = i_iact_valid;
@@ -295,7 +294,7 @@ module pe_ctrl
 	assign o_core_psum_col_id = core_psum_col_id;
 	assign o_core_weight = core_weight;
 	assign o_core_iact   = core_iact;
-	assign o_core_is_initial_row = is_initial_row;
+	assign o_core_is_initial_row = is_initial_row_r;
 	assign o_core_wnd_begin = core_wnd_begin;
 	assign o_core_wnd_end   = core_wnd_end;
 	assign o_core_row_end   = core_row_end;
@@ -314,6 +313,26 @@ module pe_ctrl
 	end: proc_cfg_reg
 
 	always_ff @ ( posedge clk )
+	begin: proc_is_initial_row
+		if ( rst )
+		begin
+			is_initial_row_r <= 1'b1;
+		end
+		else
+		begin
+			if (
+				is_initial_row_r
+				&& fsm_state_r === S_COMPUTE_ROW
+				&& fsm_state_next != S_COMPUTE_ROW
+			)
+			begin
+				is_initial_row_r <= 1'b0;
+			end
+		end
+
+	end  : proc_is_initial_row
+
+	always_ff @ ( posedge clk )
 	begin: proc_counter_reg
 
 		// Since we send `*_rd_addr_next` to spads, resetting to 0 is crucial 
@@ -324,6 +343,11 @@ module pe_ctrl
 		// clk edge translates to read data being valid after the edge
 		spad_iact_rd_valid_r <= spad_iact_rd_en;
 		spad_psum_rd_valid_r <= spad_psum_rd_en;
+
+		if ( fsm_state_r === S_FILL && fsm_state_next !== fsm_state_r )
+		begin
+			safe_tx_weight_row_id_r <= safe_rx_weight_row_id_r;
+		end
 
 		// Use next state to allow clocking 0 values on state transition edge
 		case ( fsm_state_next )
@@ -337,11 +361,13 @@ module pe_ctrl
 				spad_weight_fill_done_r <= spad_weight_fill_done;
 				spad_iact_fill_done_r   <= spad_iact_fill_done;
 
-				if ( rx_weight_valid && !spad_weight_fill_done_r )
+				tx_weight_row_done_r <= tx_weight_row_done;
+
+				if ( rx_weight_valid && rx_weight_ready )
 				begin
-					safe_filter_row_id_r <= rx_weight_pkt.row_id;
+					safe_rx_weight_row_id_r <= rx_weight_pkt.row_id;
 				end
-				if ( rx_iact_valid && !spad_iact_fill_done_r )
+				if ( rx_iact_valid && rx_iact_ready )
 				begin
 					safe_ifmap_row_id_r <= rx_iact_pkt.row_id;
 				end
@@ -357,6 +383,8 @@ module pe_ctrl
 			begin
 				safe_spad_psum_rd_addr_r   <= safe_spad_psum_rd_addr_next;
 				safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next;
+
+				tx_weight_row_done_r <= tx_weight_row_done;
 			end
 			default:
 			begin
@@ -400,11 +428,12 @@ module pe_ctrl
 		// Valid and addr match
 		spad_weight_rd_valid = ( 
 			i_spad_weight_rd_valid && 
-			( i_spad_weight_col_id === safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] )
+			( safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] === i_spad_weight_col_id )
 		);
 
 		spad_weight_fill_done = spad_weight_fill_done_r;
 		spad_iact_fill_done   = spad_iact_fill_done_r;
+		tx_weight_row_done = tx_weight_row_done_r;
 
 		core_valid = 1'b0;
 		// 1-D conv window base iact ID = psum ID
@@ -444,11 +473,12 @@ module pe_ctrl
 			spad_weight_set_read_before_write = 1'b1;
 
 			/* Read weight from spad and send right */
-			if ( is_initial_row )
+			if ( is_initial_row_r )
 			begin
 				// No packet to send right
 				// Seek weight read addr past row end, enabling write
 				safe_spad_weight_rd_addr_next = ( 1'h1 << WEIGHT_COL_ID_WIDTH );
+				tx_weight_row_done = 1'b1;
 			end
 			else
 			begin
@@ -554,23 +584,32 @@ module pe_ctrl
 		endcase
 
 		if (
-			( ( fsm_state_r===S_FLUSH ) || ( fsm_state_r===S_FILL && !is_initial_row ) )
+			( ( fsm_state_r===S_FLUSH ) || ( fsm_state_r===S_FILL && !is_initial_row_r ) )
 			&& spad_weight_rd_valid
 		)
 		begin
 			// Assemble right-bound packet 
 			{ tx_weight_pkt.row_id, tx_weight_pkt.col_id, tx_weight_pkt.weight } = 
 			{
-				safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ],
+				safe_tx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ],
 				safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ],
 				i_spad_weight
 			};
-			tx_weight_valid = 1'b1;
+
+			tx_weight_valid = !tx_weight_row_done_r;
+			//tx_weight_valid = 1'b1;
 
 			if ( tx_weight_valid && tx_weight_ready )
 			begin
 				safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r +  1'h1;
+
+				if ( safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] === cfg_max_filter_col_id_r )
+				begin
+					tx_weight_row_done = 1'b1;
+				end
+
 			end
+
 		end
 
 		// Reset col state on any state transition
@@ -583,6 +622,7 @@ module pe_ctrl
 
 			spad_weight_fill_done = 1'b0;
 			spad_iact_fill_done = 1'b0;
+			tx_weight_row_done = 1'b0;
 		end
 
 	end: proc_fill_compute_flush_comb
@@ -638,7 +678,10 @@ module pe_ctrl
 
 			S_FILL:
 			begin
-				if ( spad_weight_fill_done_r && spad_iact_fill_done_r )
+				if (
+					spad_weight_fill_done_r && spad_iact_fill_done_r
+					&& tx_weight_row_done_r
+				)
 				begin
 					fsm_state_next = S_COMPUTE_ROW;
 					core_rst = 1'b1;
@@ -650,7 +693,7 @@ module pe_ctrl
 				if ( i_core_row_done )
 				begin
 					if (
-						safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] ===
+						safe_rx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] ===
 						cfg_max_filter_row_id_r
 					)
 					begin

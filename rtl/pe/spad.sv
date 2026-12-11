@@ -65,6 +65,8 @@ module spad
 
 	assign mode = i_set_read_before_write ? READ_BEFORE_WRITE : WRITE_BEFORE_READ;
 
+	// Only checks that addr did not wrap. SIZE is meant to be 2**N,
+	// if not all slots are used, these checks may give false positive
 	assign wr_in_range = ( i_safe_wr_addr < SIZE );
 	assign rd_in_range = ( i_safe_rd_addr < SIZE );
 

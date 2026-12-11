@@ -1,0 +1,40 @@
+
+I know that pe_ctrl has a bug: the outbound weight packets’ row_id is assigned from safe_filter_row_id_r. But in S_FILL, when there are inbound weight packets in parallel, their row_id overwrites the register, causing outbound packets to carry the new instead of old row ID. In the log, however, the testbench does not receive row 0 weights with incorrect row ID at all. Rather, the weight at filter[1][0] with matching value and IDs is output repeatedly. This is especially confusing considering that outbound weight packet transmit happens on handshake, which should also drive the weight spad read address increment and return the weight at filter[1][1].
+
+Two separate mechanisms explain what you see in `output.txt`: a missing register update in `S_FLUSH` causes `filter[1][0]` (`val=9`) to repeat, while state transitions and read/write pointer gating in `S_FILL` prevent row 0 weights from shifting out before `S_COMPUTE_ROW` begins.
+
+### 1. Why `filter[1][0]` (`val=9`) Repeats in `S_FLUSH`
+
+In `pe_ctrl.sv`, `proc_fill_compute_flush_comb` increments `safe_spad_weight_rd_addr_next` when `tx_weight_valid && tx_weight_ready` fires (at `@450`), driving `o_safe_spad_weight_rd_addr = 1` into `spad`. `spad` advances its internal `safe_rd_addr_r` and RAM read address to `1`, bringing `filter[1][1]` (`val=2`) to `i_spad_weight` and `i_spad_weight_col_id = 1`.
+
+However, in `proc_counter_reg`, the `S_FLUSH` branch only updates `safe_spad_psum_rd_addr_r` and omits `safe_spad_weight_rd_addr_r`:
+
+```systemverilog
+S_FLUSH:
+begin
+    safe_spad_psum_rd_addr_r   <= safe_spad_psum_rd_addr_next;
+    safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next; // Missing in current RTL
+end
+
+```
+
+Because `safe_spad_weight_rd_addr_r` is not updated in `S_FLUSH`, it remains `0`. On the following cycle, `spad_weight_rd_valid` checks `(i_spad_weight_col_id === safe_spad_weight_rd_addr_r[WEIGHT_COL_ID_WIDTH-1:0])` (`1 === 0`), which evaluates to false and drops `spad_weight_rd_valid`. With `spad_weight_rd_valid` low, `safe_spad_weight_rd_addr_next` falls back to its default `safe_spad_weight_rd_addr_r` (`0`), driving `o_safe_spad_weight_rd_addr = 0` back into `spad` and re-fetching `filter[1][0]` (`val=9`).
+
+### 2. Why Row 0 Weights Do Not Shift Out
+
+* **Row ID overwrite and state reset:** During `S_FILL` for filter row 1, `rx_weight_pkt.row_id` (`1`) overwrites `safe_filter_row_id_r` (`0` -> `1`), so `is_initial_row` becomes false. Once both `spad_weight_fill_done_r` and `spad_iact_fill_done_r` are set, `fsm_state_next` moves to `S_COMPUTE_ROW` and executes `if (fsm_state_next !== fsm_state_r)`, resetting `safe_spad_weight_rd_addr_next` to `0` and clearing `spad_weight_fill_done`.
+* **Spad `READ_BEFORE_WRITE` gating during `S_FILL`:** In `spad.sv`, `S_FILL` sets `i_set_read_before_write = 1'b1` (`READ_BEFORE_WRITE`), where `wr_ready` is asserted only when `safe_rd_addr_r` is strictly greater than `i_safe_wr_addr`. When `safe_spad_weight_rd_addr_r` starts at `0` and `i_safe_wr_addr` (`rx_weight_pkt.col_id`) is `0`, `wr_ready` is `0` until the read pointer advances past `0`—and `S_FILL` exits to `S_COMPUTE_ROW` as soon as fill completion flags are registered.
+
+---
+
+### Steps to Fix the `S_FLUSH` Read Address Loop
+
+1. **Update Weight Read Address Register in S_FLUSH:** pe_ctrl.sv — proc_counter_reg.
+In `proc_counter_reg`, add `safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next;` inside the `S_FLUSH` case branch alongside `safe_spad_psum_rd_addr_r`.
+*Verification:* During `S_FLUSH`, `safe_spad_weight_rd_addr_r` increments to `1` on the clock edge after a weight handshake instead of reverting to `0`.
+
+
+2. **Re-run Simulation and Check TX Weight Strobes:** pe_tb simulation.
+Recompile and run `pe_tb` to inspect `[ pe_ctrl ] tx weight` strobes and `[ pe_tb ] DUT shifted out` messages during `S_FLUSH`.
+*Verification:* `filter[1][0]` (`val=9`) transmits once per accepted handshake and immediately advances to `filter[1][1]` (`val=2`) without repeating `9`.
+
