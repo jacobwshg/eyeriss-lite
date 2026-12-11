@@ -299,6 +299,82 @@ module pe_ctrl
 	assign o_core_row_end   = core_row_end;
 
 	always_ff @ ( posedge clk )
+	begin: proc_fsm_reg
+		if ( rst )
+		begin
+			fsm_state_r <= S_INIT;
+		end
+		else
+		begin
+			fsm_state_r <= fsm_state_next;
+		end
+	end: proc_fsm_reg
+
+	always_comb
+	begin: proc_fsm_nextstate
+
+		fsm_state_next = fsm_state_r;
+		core_rst   = rst;
+
+		case ( fsm_state_r )
+			S_INIT:
+			begin
+				if ( i_cfg_valid )
+				begin
+					fsm_state_next = S_FILL;
+				end
+			end
+
+			S_FILL:
+			begin
+				if (
+					rx_weight_row_done_r && rx_iact_row_done_r
+					&& tx_weight_row_done_r
+				)
+				begin
+					fsm_state_next = S_COMPUTE_ROW;
+					core_rst = 1'b1;
+				end
+			end
+
+			S_COMPUTE_ROW:
+			begin
+				if ( i_core_row_done )
+				begin
+					if (
+						safe_rx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] ===
+						cfg_max_filter_row_id_r
+					)
+					begin
+						fsm_state_next = S_FLUSH;
+					end
+					else
+					begin
+						fsm_state_next = S_FILL;
+					end;
+				end
+			end
+
+			S_FLUSH:
+			begin
+				if (
+					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ] >=
+					cfg_max_ofmap_col_id_r
+				)
+				begin
+					fsm_state_next = S_FILL;
+				end
+			end
+
+			default:
+			begin
+				fsm_state_next = S_INIT;
+			end
+		endcase
+	end: proc_fsm_nextstate
+
+
+	always_ff @ ( posedge clk )
 	begin: proc_cfg_reg
 		if ( ( fsm_state_r === S_INIT ) && i_cfg_valid )
 		begin
@@ -651,80 +727,6 @@ module pe_ctrl
 		end
 	end: proc_disp_weight_pkt
 
-	always_ff @ ( posedge clk )
-	begin: proc_fsm_reg
-		if ( rst )
-		begin
-			fsm_state_r <= S_INIT;
-		end
-		else
-		begin
-			fsm_state_r <= fsm_state_next;
-		end
-	end: proc_fsm_reg
-
-	always_comb
-	begin: proc_fsm_nextstate
-
-		fsm_state_next = fsm_state_r;
-		core_rst   = rst;
-
-		case ( fsm_state_r )
-			S_INIT:
-			begin
-				if ( i_cfg_valid )
-				begin
-					fsm_state_next = S_FILL;
-				end
-			end
-
-			S_FILL:
-			begin
-				if (
-					rx_weight_row_done_r && rx_iact_row_done_r
-					&& tx_weight_row_done_r
-				)
-				begin
-					fsm_state_next = S_COMPUTE_ROW;
-					core_rst = 1'b1;
-				end
-			end
-
-			S_COMPUTE_ROW:
-			begin
-				if ( i_core_row_done )
-				begin
-					if (
-						safe_rx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] ===
-						cfg_max_filter_row_id_r
-					)
-					begin
-						fsm_state_next = S_FLUSH;
-					end
-					else
-					begin
-						fsm_state_next = S_FILL;
-					end;
-				end
-			end
-
-			S_FLUSH:
-			begin
-				if (
-					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ] >=
-					cfg_max_ofmap_col_id_r
-				)
-				begin
-					fsm_state_next = S_FILL;
-				end
-			end
-
-			default:
-			begin
-				fsm_state_next = S_INIT;
-			end
-		endcase
-	end: proc_fsm_nextstate
 
 endmodule: pe_ctrl
 
