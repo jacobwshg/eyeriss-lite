@@ -241,6 +241,8 @@ module pe_ctrl
 	logic rx_iact_row_done_r;
 	logic tx_weight_row_done;
 	logic tx_weight_row_done_r;
+	logic tx_psum_row_done;
+	logic tx_psum_row_done_r;
 
 	assign cfg_ready = ( fsm_state_r == S_INIT );
 	assign o_cfg_ready = cfg_ready;
@@ -357,10 +359,7 @@ module pe_ctrl
 
 			S_FLUSH:
 			begin
-				if (
-					safe_spad_psum_rd_addr_r[ PSUM_COL_ID_WIDTH-1:0 ] >=
-					cfg_max_ofmap_col_id_r
-				)
+				if ( tx_psum_row_done_r && tx_weight_row_done_r )
 				begin
 					fsm_state_next = S_FILL;
 				end
@@ -414,11 +413,6 @@ module pe_ctrl
 		// on state transitions to prevent stale read from end of row 
 		// carrying to next state
 
-		// For bare rams used as iact and psum spads, asserted rd_en before
-		// clk edge translates to read data being valid after the edge
-		//spad_iact_rd_valid_r <= spad_iact_rd_en;
-		//spad_psum_rd_valid_r <= spad_psum_rd_en;
-
 		// Update row counters based on inbound packets
 		if ( fsm_state_r === S_FILL )
 		begin
@@ -446,9 +440,10 @@ module pe_ctrl
 			safe_spad_iact_rd_addr_r <= 'h0;
 			safe_spad_psum_rd_addr_r <= 'h0;
 
-			rx_weight_row_done_r = 1'b0;
-			rx_iact_row_done_r   = 1'b0;
-			tx_weight_row_done_r = 1'b0;
+			rx_weight_row_done_r <= 1'b0;
+			rx_iact_row_done_r   <= 1'b0;
+			tx_weight_row_done_r <= 1'b0;
+			tx_psum_row_done_r   <= 1'b0;
 
 			spad_iact_rd_valid_r <= 1'b0;
 			spad_psum_rd_valid_r <= 1'b0;
@@ -483,6 +478,7 @@ module pe_ctrl
 				safe_spad_weight_rd_addr_r <= safe_spad_weight_rd_addr_next;
 
 				tx_weight_row_done_r <= tx_weight_row_done;
+				tx_psum_row_done_r   <= tx_psum_row_done;
 			end
 			default:
 			begin
@@ -532,6 +528,7 @@ module pe_ctrl
 		rx_weight_row_done = rx_weight_row_done_r;
 		rx_iact_row_done   = rx_iact_row_done_r;
 		tx_weight_row_done = tx_weight_row_done_r;
+		tx_psum_row_done   = tx_psum_row_done_r;
 
 		core_valid = 1'b0;
 		// 1-D conv window base iact ID = psum ID
@@ -611,25 +608,16 @@ module pe_ctrl
 
 			// Strictly speaking, shouldn't enable read ( register rd addr )
 			// when rd_addr_next is past range, else spad returns garbage.
-			// This is omitted for timing. The garbage does not go
-			// into PE core because core_valid is pulled low.
+			// See below
 			spad_iact_rd_en = 1'b1;
-			//spad_iact_rd_en = (
-			//	safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ] <=
-			//	cfg_max_ifmap_col_id_r
-			//);
 
 			if ( spad_iact_rd_valid_r && spad_weight_rd_valid )
 			// Spad responses valid, and match prev cycle request addrs
 			begin
-				//core_valid = 1'b1;
+				core_valid = 1'b1;
 				// After iact spad rd addr has gone out of range,
 				// don't assert valid while we wait for core pipeline
 				// to writeback remaining psums and flush row_done
-				core_valid = (
-					safe_spad_iact_rd_addr_r[ IACT_COL_ID_WIDTH-1:0 ] <=
-					cfg_max_ifmap_col_id_r
-				);
 
 				if (
 					safe_spad_weight_rd_addr_r[ WEIGHT_COL_ID_WIDTH-1:0 ] ===
@@ -641,13 +629,20 @@ module pe_ctrl
 					safe_spad_iact_rd_wnd_base_next = safe_spad_iact_rd_wnd_base_r + 1'h1;
 					safe_spad_iact_rd_addr_next     = safe_spad_iact_rd_wnd_base_next;
 				end
-				else if ( core_valid )
+				else 
 				begin
 					safe_spad_weight_rd_addr_next = safe_spad_weight_rd_addr_r + 1'h1;
 					safe_spad_iact_rd_addr_next   = safe_spad_iact_rd_addr_r + 1'h1;
 				end
-
 			end
+
+			// Gate rd en by range-checking the rd addr to be sent to spad. 
+			// spad_iact_rd_valid_r gets this result after the edge
+			spad_iact_rd_en = (
+				safe_spad_iact_rd_addr_next[ IACT_COL_ID_WIDTH-1:0 ] <=
+				cfg_max_ifmap_col_id_r
+			);
+
 		end
 
 		S_FLUSH:
@@ -670,13 +665,21 @@ module pe_ctrl
 				};
 				tx_psum_valid = 1'b1;
 
-				if ( tx_psum_ready && tx_psum_valid )
-				begin
-					safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_r + 1'h1;		
-				end
 			end
 
+			if ( tx_psum_ready && tx_psum_valid )
+			begin
+				safe_spad_psum_rd_addr_next = safe_spad_psum_rd_addr_r + 1'h1;		
+			end
+
+			// spad_psum_rd_valid_r gets result after edge 
+			spad_psum_rd_en = (
+				safe_spad_psum_rd_addr_next <= cfg_max_ofmap_col_id_r	
+			);
+			tx_psum_row_done = !spad_psum_rd_en;
+
 			/* Send weight right; see below */
+
 		end
 
 		default:
