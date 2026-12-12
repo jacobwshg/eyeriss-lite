@@ -15,7 +15,7 @@ module pe_ctrl
 
 	parameter int PSUM_ROW_ID_WIDTH = 4,
 	parameter int PSUM_COL_ID_WIDTH = 4,
-	parameter int PSUM_PKT_WIDTH = PSUM_ROW_ID_WIDTH + PSUM_COL_ID_WIDTH + DWIDTH,
+	parameter int PSUM_PKT_WIDTH = PSUM_ROW_ID_WIDTH + PSUM_COL_ID_WIDTH + DWIDTH
 
 	//parameter logic IS_TOP_PE = 1'b0,
 	//parameter logic IS_BOTTOM_PE = 1'b0
