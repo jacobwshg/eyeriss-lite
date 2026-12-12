@@ -10,18 +10,18 @@ module pe_tb
 	parameter int IACT_DLY   = 65,
 	parameter int WEIGHT_DLY = 130,
 
-	parameter int PE_ID = 0,
+	parameter int PE_ID = 3,
 
 	parameter int DWIDTH = 16,
 
-	parameter int IFMAP_HEIGHT = 8,
-	parameter int IFMAP_WIDTH  = 8,
+	parameter int IFMAP_HEIGHT = 6,
+	parameter int IFMAP_WIDTH  = 6,
 	parameter int IACT_ROW_ID_WIDTH = $clog2( IFMAP_HEIGHT ) + 1,
 	parameter int IACT_COL_ID_WIDTH = $clog2( IFMAP_WIDTH  ) + 1,
 	parameter int IACT_PKT_WIDTH = IACT_ROW_ID_WIDTH + IACT_COL_ID_WIDTH + DWIDTH,
 
-	parameter int FILTER_HEIGHT = 5,
-	parameter int FILTER_WIDTH  = 5,
+	parameter int FILTER_HEIGHT = 3,
+	parameter int FILTER_WIDTH  = 3,
 	parameter int WEIGHT_ROW_ID_WIDTH = $clog2( FILTER_HEIGHT ) + 1,
 	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ) + 1,
 	parameter int WEIGHT_PKT_WIDTH = WEIGHT_ROW_ID_WIDTH + WEIGHT_COL_ID_WIDTH + DWIDTH,
@@ -67,7 +67,7 @@ module pe_tb
 	logic [ WEIGHT_COL_ID_WIDTH-1:0 ] dut_weight_col_id;
 	logic [ DWIDTH-1:0 ] dut_weight;
 
-	logic psum_ready = 1'b0;;
+	logic psum_ready = 1'b0;
 	logic dut_psum_valid;
 	logic [ PSUM_PKT_WIDTH-1:0 ] dut_psum_pkt;
 	logic [ PSUM_ROW_ID_WIDTH-1:0 ] dut_psum_row_id;
@@ -120,6 +120,7 @@ module pe_tb
 		.i_cfg_max_filter_row_id( cfg_max_filter_row_id ),
 
 		.o_iact_ready			( dut_iact_ready ),
+		.i_iact_allready		( iact_allready ),
 		.i_iact_valid			( iact_valid ),
 		.i_iact_pkt				( iact_pkt ),
 
@@ -145,6 +146,9 @@ module pe_tb
 	//assign iact_col_id   = safe_iact_col_id  [ IACT_COL_ID_WIDTH-1:0 ];   
 	//assign weight_row_id = safe_weight_row_id[ WEIGHT_ROW_ID_WIDTH-1:0 ]; 
 	//assign weight_col_id = safe_weight_col_id[ WEIGHT_COL_ID_WIDTH-1:0 ];
+
+	// Only a single PE
+	assign iact_allready = dut_iact_ready;
 
 	assign { dut_weight_row_id, dut_weight_col_id, dut_weight } = dut_weight_pkt;
 	assign { dut_psum_row_id, dut_psum_col_id, dut_psum } = dut_psum_pkt;
@@ -221,7 +225,8 @@ module pe_tb
 					"[ pe_tb ] ifmap[ %0d ][ %0d ] = %0d ( 0x%0h )",
 					y, x, ifmap[ y ][ x ], ifmap[ y ][ x ]
 				);
-		end
+			end
+			$display();
 		end
 		$display();
 		safe_iact_row_id = 'h0;
@@ -251,6 +256,7 @@ module pe_tb
 					y, x, filter[ y ][ x ], filter[ y ][ x ]
 				);
 			end
+			$display();
 		end
 		$display();
 		safe_weight_row_id = 'h0;
@@ -279,7 +285,7 @@ module pe_tb
 				@( negedge clk );
 				iact_valid = 1'b1;
 
-				if ( dut_iact_ready )
+				if ( iact_allready )
 				begin
 					@( posedge clk );
 					++x;
@@ -351,9 +357,10 @@ module pe_tb
 
 		for (
 			psum_col_id = 'h0;
-			psum_col_id !== cfg_max_ofmap_col_id;
+			psum_col_id < OFMAP_WIDTH;
 		)
 		begin
+			psum_ready = 1'b1;
 			@ ( negedge clk );
 			if ( dut_psum_valid )
 			begin
@@ -361,11 +368,17 @@ module pe_tb
 					"@%0t [ pe_tb ] psum [ %0d ][ %0d ] = %0d ( 0x%0h )",
 					$time, dut_psum_row_id, dut_psum_col_id, dut_psum, dut_psum
 				);
+				@ ( posedge clk );
 				psum_col_id = dut_psum_col_id;
 			end
-		end
 
-		psum_ready = 1'b0;
+			//if ( BUBBLE )
+			//begin
+			//	@( negedge clk );
+			//	psum_ready = 1'b0;
+			//end
+
+		end
 
 		//$stop;
 
