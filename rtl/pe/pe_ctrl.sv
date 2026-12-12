@@ -176,8 +176,7 @@ module pe_ctrl
 	psum_pkt_t   tx_psum_pkt;
 
 	/* Row counters */
-	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_r;
-	//logic [ IACT_ROW_ID_WIDTH:0 ]   safe_ifmap_row_id_tmp;
+	logic [ IACT_ROW_ID_WIDTH:0 ]   safe_iact_row_id_r;
 	//logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_filter_row_id_r; // Inappropriate tx/rx overload
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_rx_weight_row_id_r;
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_tx_weight_row_id_r;
@@ -423,7 +422,7 @@ module pe_ctrl
 
 			if ( rx_iact_valid && rx_iact_ready )
 			begin
-				safe_ifmap_row_id_r <= rx_iact_pkt.row_id;
+				safe_iact_row_id_r <= rx_iact_pkt.row_id;
 			end
 
 			if ( fsm_state_next !== S_FILL )
