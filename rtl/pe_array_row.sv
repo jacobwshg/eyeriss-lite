@@ -48,21 +48,22 @@ module pe_array_row
 	output logic o_weight_read,
 
 	// Req
-	input  logic [ ROW_ID_WIDTH-1:0 ]      i_psum_row_id,
+	input  logic [ PSUM_ROW_ID_WIDTH-1:0 ] i_psum_row_id,
 	input  logic [ PSUM_COL_ID_WIDTH-1:0 ] i_psum_col_id,
 	// Resp
 	input  logic i_psum_ready,
 	output logic o_psum_valid,
-	output logic [ PSUM_PKT_WIDTH-1:0] o_psum_pkt,
+	output logic [ PSUM_PKT_WIDTH-1:0] o_psum_pkt
 
 );
 
-	logic [ WIDTH-1:0 ] pe_iact_ready;
+	logic [ ROW_PE_CNT-1:0 ] pe_iact_ready;
 	logic iact_allready;
 	logic iact_valid;
 	logic [ IACT_PKT_WIDTH-1:0 ] iact_pkt;
 
-	logic [ ROW_ID_WIDTH-1:0 ]      psum_row_id_r;
+	logic psum_rd_en_r;
+	logic [ PSUM_ROW_ID_WIDTH-1:0 ] psum_row_id_r;
 	logic [ LOG_ROW_PE_CNT-1:0 ]    psum_local_pe_id_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ] psum_col_id_r;
 
@@ -95,7 +96,7 @@ module pe_array_row
 	logic [ ROW_PE_CNT-1:0 ] [ WEIGHT_PKT_WIDTH-1:0 ] pe_tx_weight_pkt;
 
 	assign iact_allready =  &pe_iact_ready;
-	assign psum_valid = psum_rd_en_r ? pe_psum_valid[ psum_local_pe_id_r ] 1'b0;
+	assign psum_valid = psum_rd_en_r ? pe_psum_valid[ psum_local_pe_id_r ] : 1'b0;
 	assign psum_pkt   = pe_psum_pkt[ psum_local_pe_id_r ];
 
 	always_ff @ ( posedge clk )
@@ -114,7 +115,7 @@ module pe_array_row
 			cfg_max_ifmap_col_id_r  <= i_cfg_max_ifmap_col_id;
 			cfg_max_filter_col_id_r <= i_cfg_max_filter_col_id;
 			cfg_max_ofmap_col_id_r  <= i_cfg_max_ofmap_col_id;
-			cfg_max_filter_row_id_r <= i_cfg_max_filter_row_id,	
+			cfg_max_filter_row_id_r <= i_cfg_max_filter_row_id;
 		end
 	end: proc_cfg_reg
 
@@ -172,7 +173,7 @@ module pe_array_row
 			.o_ready( weight_skid_o_ready[ gi ] ),
 			.i_ready( weight_skid_i_ready[ gi ] ),
 			.o_data ( weight_skid_o_data [ gi ] ),
-			.o_valid( weight_skid_o_valid[ gi ] ),
+			.o_valid( weight_skid_o_valid[ gi ] )
 		);
 
 		pe #(
