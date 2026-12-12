@@ -47,6 +47,7 @@ module pe
 	/* To GLB bus */
 	output logic o_iact_ready,
 	/* From GLB bus, multicast */
+	input logic i_iact_allready,
 	input logic i_iact_valid,
 	input logic [ IACT_PKT_WIDTH-1:0 ] i_iact_pkt,
 
@@ -277,6 +278,7 @@ module pe
 
 		/* GLB iact */
 		.o_iact_ready				( o_iact_ready ),
+		.i_iact_allready			( i_iact_allready ),
 		.i_iact_valid				( i_iact_valid ),
 		.i_iact_pkt					( i_iact_pkt ),
 

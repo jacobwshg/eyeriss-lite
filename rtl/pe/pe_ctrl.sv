@@ -42,6 +42,7 @@ module pe_ctrl
 	/* To GLB bus */
 	output logic o_iact_ready,
 	/* From GLB bus, multicast */
+	input  logic i_iact_allready,
 	input  logic i_iact_valid,
 	input  logic [ IACT_PKT_WIDTH-1:0 ] i_iact_pkt,
 
@@ -113,7 +114,7 @@ module pe_ctrl
 
 	typedef enum logic [ 5:0 ]
 	{
-		S_INIT, S_FILL, S_COMPUTE_ROW, S_FLUSH
+		S_INIT, S_RX_IGNORE, S_FILL, S_COMPUTE_ROW, S_FLUSH
 	} fsm_state_t;
 
 	typedef struct packed
@@ -169,6 +170,8 @@ module pe_ctrl
 
 	logic is_initial_row_r;
 	logic is_final_row;
+	logic rx_ignore;
+	logic rx_iact_initial_row_match;
 
 	/* Col counters */
 	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_spad_weight_wr_addr_tmp;
@@ -248,10 +251,6 @@ module pe_ctrl
 	assign o_psum_valid  = tx_psum_valid;
 	assign o_psum_pkt    = tx_psum_pkt;
 
-	assign is_final_row = (
-		safe_rx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
-	);
-
 	assign o_spad_weight_set_read_before_write = spad_weight_set_read_before_write;
 	// Wr weight
 	assign o_spad_weight_wr_valid     = spad_weight_wr_valid;
@@ -285,6 +284,13 @@ module pe_ctrl
 	assign o_core_wnd_end   = core_wnd_end;
 	assign o_core_row_end   = core_row_end;
 
+	assign is_final_row = (
+		safe_rx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
+	);
+	assign rx_ignore = ( fsm_state_r === S_RX_IGNORE );
+	assign rx_iact_initial_row_match =
+		( rx_iact_pkt.row_id === PE_ID[ IACT_ROW_ID_WIDTH-1:0 ] );
+
 	always_ff @ ( posedge clk )
 	begin: proc_fsm_reg
 		if ( rst )
@@ -307,6 +313,21 @@ module pe_ctrl
 			S_INIT:
 			begin
 				if ( i_cfg_valid )
+				begin
+					if ( rx_iact_initial_row_match )
+					begin
+						fsm_state_next = S_FILL;
+					end
+					else
+					begin
+						fsm_state_next = S_RX_IGNORE;
+					end
+				end
+			end
+
+			S_RX_IGNORE:
+			begin
+				if ( rx_iact_initial_row_match )
 				begin
 					fsm_state_next = S_FILL;
 				end
@@ -343,7 +364,8 @@ module pe_ctrl
 			begin
 				if ( tx_psum_row_done_r && tx_weight_row_done_r )
 				begin
-					fsm_state_next = S_FILL;
+					// Done with current 2-D conv
+					fsm_state_next = S_RX_IGNORE;
 				end
 			end
 
@@ -376,7 +398,7 @@ module pe_ctrl
 		begin
 			if (
 				is_initial_row_r
-				&& fsm_state_r === S_COMPUTE_ROW
+				&& fsm_state_r   === S_COMPUTE_ROW
 				&& fsm_state_next != S_COMPUTE_ROW
 			)
 			begin
@@ -401,7 +423,7 @@ module pe_ctrl
 				safe_rx_weight_row_id_r <= rx_weight_pkt.row_id;
 			end
 
-			if ( rx_iact_valid && rx_iact_ready )
+			if ( rx_iact_valid && rx_iact_ready && i_iact_allready )
 			begin
 				safe_iact_row_id_r <= rx_iact_pkt.row_id;
 			end
@@ -441,6 +463,10 @@ module pe_ctrl
 				rx_iact_row_done_r   <= rx_iact_row_done;
 
 				tx_weight_row_done_r <= tx_weight_row_done;
+			end
+			S_RX_IGNORE:
+			begin
+				// Freeze state
 			end
 			S_COMPUTE_ROW:
 			begin
@@ -528,6 +554,18 @@ module pe_ctrl
 
 		case ( fsm_state_r )
 
+		S_RX_IGNORE:
+		begin
+			// Pretend ready but don't write spad
+			rx_iact_ready   = 1'b1;
+			// When initial iact row in this PE's 2D conv window arrives,
+			// avoid skipping it and leave the ready assertion to S_FILL
+			if ( rx_iact_initial_row_match )
+			begin
+				rx_iact_ready = 1'b0;
+			end
+		end
+
 		S_FILL:	
 		begin
 			/* Fill iact spad */
@@ -535,7 +573,7 @@ module pe_ctrl
 			spad_wr_iact = rx_iact_pkt.iact;
 
 			rx_iact_ready = !rx_iact_row_done_r;
-			if ( rx_iact_ready && rx_iact_valid )
+			if ( rx_iact_ready && rx_iact_valid && i_iact_allready )
 			begin
 				spad_iact_wr_en = 1'b1;
 
@@ -545,9 +583,8 @@ module pe_ctrl
 				end
 			end
 
-			spad_weight_set_read_before_write = 1'b1;
-
 			/* Read weight from spad and send right */
+			spad_weight_set_read_before_write = 1'b1;
 			if ( is_initial_row_r )
 			begin
 				// No packet to send right
@@ -701,7 +738,7 @@ module pe_ctrl
 
 	always_ff @ ( negedge clk )
 	begin: proc_disp_weight_pkt
-		if ( rx_weight_valid && rx_weight_ready )
+		if ( rx_weight_valid && rx_weight_ready && !rx_ignore )
 		begin 
 			$strobe(
 				"@%0t [ pe_ctrl ] rx weight row_id=%0d, col_id=%0d, val=%0d( 0x%0h )",
@@ -710,7 +747,7 @@ module pe_ctrl
 				rx_weight_pkt.weight
 			);
 		end
-		if ( tx_weight_valid && tx_weight_ready )
+		if ( tx_weight_valid && tx_weight_ready && !rx_ignore )
 		begin
 			$strobe(
 				"@%0t [ pe_ctrl ] tx weight row_id=%0d, col_id=%0d, val=%0d( 0x%0h )",
