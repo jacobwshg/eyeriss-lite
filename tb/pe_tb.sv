@@ -4,20 +4,24 @@
 module pe_tb
 #(
 	parameter int PERIOD = 10,
-	parameter int TIMEOUT = 2000,
+	parameter int TIMEOUT = 20000,
+
+	parameter logic BUBBLE = 1'b1,
+	parameter int IACT_DLY   = 65,
+	parameter int WEIGHT_DLY = 130,
 
 	parameter int PE_ID = 0,
 
 	parameter int DWIDTH = 16,
 
-	parameter int IFMAP_HEIGHT = 5,
-	parameter int IFMAP_WIDTH  = 5,
+	parameter int IFMAP_HEIGHT = 8,
+	parameter int IFMAP_WIDTH  = 8,
 	parameter int IACT_ROW_ID_WIDTH = $clog2( IFMAP_HEIGHT ) + 1,
 	parameter int IACT_COL_ID_WIDTH = $clog2( IFMAP_WIDTH  ) + 1,
 	parameter int IACT_PKT_WIDTH = IACT_ROW_ID_WIDTH + IACT_COL_ID_WIDTH + DWIDTH,
 
-	parameter int FILTER_HEIGHT = 3,
-	parameter int FILTER_WIDTH  = 3,
+	parameter int FILTER_HEIGHT = 5,
+	parameter int FILTER_WIDTH  = 5,
 	parameter int WEIGHT_ROW_ID_WIDTH = $clog2( FILTER_HEIGHT ) + 1,
 	parameter int WEIGHT_COL_ID_WIDTH = $clog2( FILTER_WIDTH  ) + 1,
 	parameter int WEIGHT_PKT_WIDTH = WEIGHT_ROW_ID_WIDTH + WEIGHT_COL_ID_WIDTH + DWIDTH,
@@ -34,7 +38,6 @@ module pe_tb
 	parameter int IACT_SPAD_SIZE   = ( 1 << IACT_COL_ID_WIDTH ),
 	parameter int WEIGHT_SPAD_SIZE = ( 1 << WEIGHT_COL_ID_WIDTH ),
 	parameter int PSUM_SPAD_SIZE   = ( 1 << PSUM_COL_ID_WIDTH )
-
 )
 ();
 
@@ -145,6 +148,13 @@ module pe_tb
 
 	assign { dut_weight_row_id, dut_weight_col_id, dut_weight } = dut_weight_pkt;
 	assign { dut_psum_row_id, dut_psum_col_id, dut_psum } = dut_psum_pkt;
+
+	initial
+	begin
+		$display( "===================" );
+		$display( "PE test ( %s )", BUBBLE ? "BUBBLE" : "NO_BUBBLE" );
+		$display( "===================" );
+	end
 
 	initial
 	begin: proc_clk
@@ -262,23 +272,26 @@ module pe_tb
 			iact_row_id = y[ IACT_ROW_ID_WIDTH-1:0 ];
 			for ( int x = 'h0; x < IFMAP_WIDTH; )
 			begin
+				iact_valid = 1'b0;
 				iact_col_id = x[ IACT_COL_ID_WIDTH-1:0 ];
 				iact_pkt = { iact_row_id, iact_col_id, ifmap[ iact_row_id ][ iact_col_id ] };
-				iact_valid = 1'b1;
 
 				@( negedge clk );
-				if ( !dut_iact_ready )
-				begin
-					continue;
-				end
-				else
+				iact_valid = 1'b1;
+
+				if ( dut_iact_ready )
 				begin
 					@( posedge clk );
 					++x;
 				end
-			end
 
-			//#( PERIOD * 10 );
+				if ( BUBBLE )
+				begin
+					@ ( negedge clk );
+					iact_valid = 1'b0;
+					#IACT_DLY;
+				end
+			end
 
 		end
 
@@ -301,25 +314,28 @@ module pe_tb
 			weight_row_id = y[ WEIGHT_ROW_ID_WIDTH-1:0 ];
 			for ( int x = 'h0; x < FILTER_WIDTH; )
 			begin
+				weight_valid = 1'b0;
 				weight_col_id = x[ WEIGHT_COL_ID_WIDTH-1:0 ];
 				weight_pkt =
 					{ weight_row_id, weight_col_id, filter[ weight_row_id ][ weight_col_id ] };
-				weight_valid = 1'b1;
 
 				@( negedge clk );
-				if ( !dut_weight_ready )
-				begin
-					continue;
-				end
-				else
+				weight_valid = 1'b1;
+
+				if ( dut_weight_ready )
 				begin
 					@( posedge clk );
 					++x;
 				end
+
+				if ( BUBBLE )
+				begin
+					@( negedge clk );
+					weight_valid = 1'b0;
+					#WEIGHT_DLY;
+				end
+
 			end
-
-			//#( PERIOD * 10 );
-
 		end
 		safe_weight_col_id = 'h0;
 		weight_valid = 1'b0;
