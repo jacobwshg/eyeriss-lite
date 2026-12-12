@@ -1,9 +1,6 @@
 
 module pe
 #( 
-	//parameter logic [ 7:0 ] PE_ROW_ID = 3,
-	//parameter logic [ 7:0 ] PE_NUM_COLS = 4,
-	//parameter logic [ 7:0 ] PE_COL_ID = 3,
 	parameter logic [ 7:0 ] PE_ID = 2,
 
 	parameter int DWIDTH = 16,
@@ -23,13 +20,12 @@ module pe
 	parameter int PSUM_PKT_WIDTH =
 		PSUM_ROW_ID_WIDTH + PSUM_COL_ID_WIDTH + DWIDTH,
 
-	parameter logic IS_TOP_PE = 1'b0,
-	parameter logic IS_BOTTOM_PE = 1'b0,
-
 	parameter int IACT_SPAD_SIZE = ( 1 << IACT_COL_ID_WIDTH ),
 	parameter int WEIGHT_SPAD_SIZE = ( 1 << WEIGHT_COL_ID_WIDTH ),
 	parameter int PSUM_SPAD_SIZE = ( 1 << PSUM_COL_ID_WIDTH )
 
+	//parameter logic IS_TOP_PE = 1'b0,
+	//parameter logic IS_BOTTOM_PE = 1'b0,
 )
 ( 
 	input logic clk,
@@ -38,9 +34,9 @@ module pe
 	/* Configured at init */
 	output logic o_cfg_ready,
 	input logic i_cfg_valid,
-	input logic [ IACT_COL_ID_WIDTH-1:0 ] i_cfg_max_ifmap_col_id,
+	input logic [ IACT_COL_ID_WIDTH-1:0 ]   i_cfg_max_ifmap_col_id,
 	input logic [ WEIGHT_COL_ID_WIDTH-1:0 ] i_cfg_max_filter_col_id,
-	input logic [ PSUM_COL_ID_WIDTH-1:0 ] i_cfg_max_ofmap_col_id,
+	input logic [ PSUM_COL_ID_WIDTH-1:0 ]   i_cfg_max_ofmap_col_id,
 	//input logic [ IACT_ROW_ID_WIDTH-1:0 ] i_cfg_max_ifmap_initial_row_id,
 	input logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] i_cfg_max_filter_row_id,
 
@@ -71,9 +67,9 @@ module pe
 
  );
 
-	// ------------------------------------------------------------
-	// Internal control signals
-	// ------------------------------------------------------------
+	/*
+	 * Internal control signals
+	 */
 
 	/* Weight spad */
 	logic spad_weight_set_read_before_write;
@@ -130,9 +126,9 @@ module pe
 	logic core_row_end;
 	logic core_row_done;
 
-	// ------------------------------------------------------------
-	// Psum read interface selection
-	// ------------------------------------------------------------
+	/*
+	 * Psum read interface selection
+	 */
 
 	assign spad_psum_rd_en =
 		compute_state ? core_psum_rd_en : ctrl_psum_rd_en;
@@ -140,14 +136,14 @@ module pe
 	assign spad_psum_rd_addr =
 		compute_state ? core_psum_rd_addr : ctrl_psum_rd_addr;
 
-	// ------------------------------------------------------------
-	// Iact scratchpad ( bare RAM )
-	// ------------------------------------------------------------
+	/*
+	 * Iact scratchpad ( bare RAM )
+	 */
 
 	ram #( 
 		.DWIDTH ( DWIDTH ),
 		.SIZE   ( IACT_SPAD_SIZE )
-	) spad_iact ( 
+	) u_spad_iact ( 
 		.clk	   ( clk ),
 
 		.i_wr_en   ( spad_iact_wr_en ),
@@ -159,14 +155,14 @@ module pe
 		.o_rd_data ( spad_iact_rd_data )
 	);
 
-	// ------------------------------------------------------------
-	// Weight scratchpad
-	// ------------------------------------------------------------
+	/*
+	 * Weight scratchpad
+	 */
 
 	spad #( 
 		.DWIDTH ( DWIDTH ),
 		.SIZE   ( WEIGHT_SPAD_SIZE )
-	) spad_weight ( 
+	) u_spad_weight ( 
 		.clk			( clk ),
 		.rst			( rst ),
 
@@ -184,14 +180,14 @@ module pe
 		.o_rd_data		( spad_weight_rd_data )
 	);
 
-	// ------------------------------------------------------------
-	// Psum scratchpad ( bare RAM )
-	// ------------------------------------------------------------
+	/*
+	 * Psum scratchpad ( bare RAM )
+	 */
 
 	ram #( 
 		.DWIDTH ( DWIDTH ),
 		.SIZE   ( PSUM_SPAD_SIZE )
-	) spad_psum ( 
+	) u_spad_psum ( 
 		.clk	   ( clk ),
 
 		.i_wr_en   ( core_psum_wr_en ),
@@ -203,14 +199,14 @@ module pe
 		.o_rd_data ( spad_psum_rd_data )
 	);
 
-	// ------------------------------------------------------------
-	// PE core
-	// ------------------------------------------------------------
+	/*
+	 * PE core
+	 */
 
 	pe_core #( 
 		.DWIDTH			 	( DWIDTH ),
 		.PSUM_COL_ID_WIDTH  ( PSUM_COL_ID_WIDTH )
-	) core ( 
+	) u_core ( 
 		.clk				( clk ),
 
 		/* From ctrl */
@@ -237,14 +233,11 @@ module pe
 		.o_psum			( core_psum_wr_data )
 	);
 
-	// ------------------------------------------------------------
-	// PE controller
-	// ------------------------------------------------------------
+	/*
+	 * PE controller
+	 */
 
 	pe_ctrl #( 
-		//.PE_ROW_ID			( PE_ROW_ID ),
-		//.PE_NUM_COLS			( PE_NUM_COLS ),
-		//.PE_COL_ID			( PE_COL_ID ),
 		.PE_ID				( PE_ID ), 
 
 		.DWIDTH				( DWIDTH ),
@@ -261,9 +254,9 @@ module pe
 		.PSUM_COL_ID_WIDTH	( PSUM_COL_ID_WIDTH ),
 		.PSUM_PKT_WIDTH		( PSUM_PKT_WIDTH ),
 
-		.IS_TOP_PE			( IS_TOP_PE ),
-		.IS_BOTTOM_PE		( IS_BOTTOM_PE )
-	) ctrl ( 
+		//.IS_TOP_PE			( IS_TOP_PE ),
+		//.IS_BOTTOM_PE		( IS_BOTTOM_PE )
+	) u_ctrl ( 
 		.clk	( clk ),
 		.rst	( rst ),
 

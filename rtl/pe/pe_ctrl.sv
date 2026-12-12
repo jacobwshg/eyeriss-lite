@@ -17,12 +17,8 @@ module pe_ctrl
 	parameter int PSUM_COL_ID_WIDTH = 4,
 	parameter int PSUM_PKT_WIDTH = PSUM_ROW_ID_WIDTH + PSUM_COL_ID_WIDTH + DWIDTH,
 
-	// If current PE is one of top PEs, doesn't need to wait for done from PE above
-	// to flush current PE psums
-	parameter logic IS_TOP_PE = 1'b0,
-	// If current PE is one of bottom PEs, doesn't need to pass weights to PE
-	// below
-	parameter logic IS_BOTTOM_PE = 1'b0
+	//parameter logic IS_TOP_PE = 1'b0,
+	//parameter logic IS_BOTTOM_PE = 1'b0
 
 )
 (
