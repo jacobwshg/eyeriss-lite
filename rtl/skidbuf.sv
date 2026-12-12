@@ -7,13 +7,13 @@ module skidbuf
 	input  logic rst,
 
 	// Upstream ( producer )
-	input  logic i_up_valid,
-	input  logic [ DWIDTH-1:0 ] din,
+	input  logic i_valid,
+	input  logic [ DWIDTH-1:0 ] i_data,
 	output logic o_ready,
 
 	// Downstream ( consumer )
-	input  logic i_dn_ready,
-	output logic [ DWIDTH-1:0 ] dout,
+	input  logic i_ready,
+	output logic [ DWIDTH-1:0 ] o_data,
 	output logic o_valid
 );
 
@@ -29,37 +29,44 @@ module skidbuf
 	logic [ DWIDTH-1:0 ] main_r, skid_r;
 	logic valid, ready;
 
+	assign o_data  = main_r;
+	assign o_valid = valid;
+	assign o_ready = ready;
+
+	assign valid = ( fsm_state_r !== S_EMPTY );
+	assign ready = ( fsm_state_r !== S_FULL );
+
 	always_ff @ ( posedge clk )
 	if ( rst )
 	begin
 		fsm_state_r <= S_EMPTY;
-		main_r <= 'h0;
-		skid_r <= 'h0;
+		//main_r <= 'h0;
+		//skid_r <= 'h0;
 	end
 	else
 	begin
 		case ( fsm_state_r )
 			S_EMPTY:
 			begin
-				if ( i_up_valid )
+				if ( i_valid )
 				begin
-					main_r <= din;
+					main_r <= i_data;
 					fsm_state_r <= S_HALF_FULL;	
 				end
 			end
 
 			S_HALF_FULL:
 			begin
-				if ( i_up_valid && i_dn_ready )
+				if ( i_valid && i_ready )
 				begin
-					main_r <= din;
+					main_r <= i_data;
 				end
-				else if ( i_up_valid && !i_dn_ready )
+				else if ( i_valid && !i_ready )
 				begin
-					skid_r <= din;
+					skid_r <= i_data;
 					fsm_state_r <= S_FULL;
 				end
-				else if ( i_dn_ready && !i_up_valid )
+				else if ( i_ready && !i_valid )
 				begin
 					fsm_state_r <= S_EMPTY;
 				end
@@ -67,7 +74,7 @@ module skidbuf
 
 			S_FULL:
 			begin
-				if ( i_dn_ready )
+				if ( i_ready )
 				begin
 					main_r <= skid_r;
 					fsm_state_r <= S_HALF_FULL;
@@ -80,10 +87,6 @@ module skidbuf
 			end
 		endcase
 	end
-
-	assign dout = main_r;
-	assign o_ready = ( fsm_state_r !== S_FULL );
-	assign o_valid = ( fsm_state_r !== S_EMPTY );
 
 endmodule: skidbuf
 
