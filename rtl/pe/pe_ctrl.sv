@@ -86,19 +86,6 @@ module pe_ctrl
 	output logic o_spad_iact_rd_en,
 	output logic [ IACT_COL_ID_WIDTH-1:0 ] o_spad_iact_rd_addr,
 	input  logic [ DWIDTH-1:0 ] i_spad_iact,
-	/*
-	// Write
-	input  logic i_spad_iact_wr_ready,
-	output logic o_spad_iact_wr_valid,
-	output logic [ IACT_COL_ID_WIDTH:0 ] o_safe_spad_iact_wr_addr,
-	output logic [ DWIDTH-1:0 ] o_spad_iact,
-	// Read req
-	output logic [ WEIGHT_COL_ID_WIDTH:0 ] o_safe_spad_iact_rd_addr,
-	// Read resp
-	input  logic i_spad_iact_rd_valid,
-	input  logic [ WEIGHT_COL_ID_WIDTH-1:0 ] i_spad_iact_col_id,
-	input  logic [ DWIDTH-1:0 ] i_spad_iact,
-	*/
 
 	/* To/from psum spad ( bare ram ) */
 	// Only read; core internally writes
@@ -156,7 +143,6 @@ module pe_ctrl
 	logic [ IACT_COL_ID_WIDTH-1:0 ]   cfg_max_ifmap_col_id_r;
 	logic [ WEIGHT_COL_ID_WIDTH-1:0 ] cfg_max_filter_col_id_r;
 	logic [ PSUM_COL_ID_WIDTH-1:0 ]   cfg_max_ofmap_col_id_r;
-	//logic [ IACT_ROW_ID_WIDTH-1:0 ]   cfg_max_ifmap_initial_row_id_r;
 	logic [ WEIGHT_ROW_ID_WIDTH-1:0 ] cfg_max_filter_row_id_r;
 
 	logic        rx_iact_ready;
@@ -182,7 +168,7 @@ module pe_ctrl
 	logic [ WEIGHT_ROW_ID_WIDTH:0 ] safe_tx_weight_row_id_r;
 
 	logic is_initial_row_r;
-	//logic is_final_row;
+	logic is_final_row;
 
 	/* Col counters */
 	logic [ WEIGHT_COL_ID_WIDTH:0 ] safe_spad_weight_wr_addr_tmp;
@@ -246,10 +232,6 @@ module pe_ctrl
 	assign cfg_ready = ( fsm_state_r == S_INIT );
 	assign o_cfg_ready = cfg_ready;
 
-	//assign is_final_row = (
-	//	safe_filter_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
-	//);
-
 	assign o_iact_ready  = rx_iact_ready;
 	assign rx_iact_valid = i_iact_valid;
 	assign rx_iact_pkt   = i_iact_pkt;
@@ -265,6 +247,10 @@ module pe_ctrl
 	assign tx_psum_ready = i_psum_ready;
 	assign o_psum_valid  = tx_psum_valid;
 	assign o_psum_pkt    = tx_psum_pkt;
+
+	assign is_final_row = (
+		safe_rx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] === cfg_max_filter_row_id_r
+	);
 
 	assign o_spad_weight_set_read_before_write = spad_weight_set_read_before_write;
 	// Wr weight
@@ -342,10 +328,7 @@ module pe_ctrl
 			begin
 				if ( i_core_row_done )
 				begin
-					if (
-						safe_rx_weight_row_id_r[ WEIGHT_ROW_ID_WIDTH-1:0 ] ===
-						cfg_max_filter_row_id_r
-					)
+					if ( is_final_row )
 					begin
 						fsm_state_next = S_FLUSH;
 					end
@@ -379,8 +362,6 @@ module pe_ctrl
 			cfg_max_ifmap_col_id_r  <= i_cfg_max_ifmap_col_id;
 			cfg_max_filter_col_id_r <= i_cfg_max_filter_col_id;
 			cfg_max_ofmap_col_id_r  <= i_cfg_max_ofmap_col_id;
-
-			//cfg_max_ifmap_initial_row_id_r <= i_cfg_max_ifmap_initial_row_id;
 			cfg_max_filter_row_id_r        <= i_cfg_max_filter_row_id;
 		end
 	end: proc_cfg_reg
@@ -689,7 +670,8 @@ module pe_ctrl
 
 		if (
 			( ( fsm_state_r===S_FLUSH ) || ( fsm_state_r===S_FILL && !is_initial_row_r ) )
-			&& spad_weight_rd_valid
+			&&
+			spad_weight_rd_valid
 		)
 		begin
 			// Assemble right-bound packet 
